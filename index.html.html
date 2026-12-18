@@ -1483,6 +1483,35 @@ h1,h2,h3{
       <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="primary-btn" id="superAdminSalvarBtn" onclick="salvarAcademiaSuperAdmin()">Cadastrar academia</button><button class="secondary-btn" id="superAdminCancelarBtn" onclick="cancelarEdicaoAcademia()" style="display:none;">Cancelar</button></div>
     </div></div>
     <div id="superAdminListaAcademias" style="margin-top:14px;"><div class="loading">Carregando academias...</div></div>
+
+    <div class="section-title" style="margin-top:28px;">Gestão de usuários</div>
+    <div class="dashboard-grid">
+      <div class="stat-card"><div class="stat-value" id="superAdminTotalUsuarios">0</div><div class="stat-label">USUÁRIOS</div></div>
+      <div class="stat-card"><div class="stat-value" id="superAdminTotalProfessores">0</div><div class="stat-label">PROFESSORES</div></div>
+      <div class="stat-card"><div class="stat-value" id="superAdminTotalAlunos">0</div><div class="stat-label">ALUNOS</div></div>
+    </div>
+    <div class="checkin-card" style="text-align:left;margin-top:12px;">
+      <div style="display:grid;gap:10px;">
+        <input id="superAdminBuscaUsuario" class="input" type="search" placeholder="Buscar por nome ou ID" oninput="renderizarUsuariosSuperAdmin()">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;">
+          <select id="superAdminFiltroAcademia" class="input" onchange="renderizarUsuariosSuperAdmin()"><option value="">Todas as academias</option></select>
+          <select id="superAdminFiltroPapel" class="input" onchange="renderizarUsuariosSuperAdmin()"><option value="">Todos os papéis</option><option value="admin">Admin</option><option value="professor">Professor</option><option value="aluno">Aluno</option></select>
+        </div>
+        <div id="superAdminListaUsuarios"><div class="loading">Carregando usuários...</div></div>
+      </div>
+    </div>
+    <div id="superAdminEditorUsuario" class="checkin-card" style="display:none;text-align:left;margin-top:12px;">
+      <div class="section-title">Editar usuário</div>
+      <div class="muted" id="superAdminUsuarioIdentificacao" style="margin-bottom:10px;"></div>
+      <div style="display:grid;gap:10px;">
+        <input id="superAdminUsuarioNome" class="input" type="text" placeholder="Nome">
+        <select id="superAdminUsuarioPapel" class="input"><option value="aluno">Aluno</option><option value="professor">Professor</option><option value="admin">Admin</option></select>
+        <select id="superAdminUsuarioAcademia" class="input"><option value="">Selecione a academia</option></select>
+        <select id="superAdminUsuarioFaixa" class="input"><option value="">Sem faixa</option><option value="branca">Branca</option><option value="azul">Azul</option><option value="roxa">Roxa</option><option value="marrom">Marrom</option><option value="preta">Preta</option></select>
+        <select id="superAdminUsuarioGrau" class="input"><option value="">Sem grau</option><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="primary-btn" id="superAdminSalvarUsuarioBtn" onclick="salvarUsuarioSuperAdmin()">Salvar alterações</button><button class="secondary-btn" onclick="cancelarEdicaoUsuarioSuperAdmin()">Cancelar</button></div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -1554,6 +1583,8 @@ let alunosProfessorCache = [];
 let professorSecaoAtual = "dashboard";
 let superAdminAcademias = [];
 let superAdminAcademiaEditando = null;
+let superAdminUsuarios = [];
+let superAdminUsuarioEditando = null;
 
 /* =========================================================
    UTILITÁRIOS
@@ -3741,6 +3772,7 @@ async function abrirSuperAdmin(){
   document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
   document.getElementById("superadmin")?.classList.add("active");
   await carregarAcademiasSuperAdmin();
+  await carregarUsuariosSuperAdmin();
 }
 function superAdminMsg(msg,tipo="success"){ const el=document.getElementById("superAdminMsg"); if(el) el.innerHTML=`<div class="msg ${tipo}" style="margin-bottom:12px;">${escaparHTML(msg)}</div>`; }
 async function carregarAcademiasSuperAdmin(){
@@ -3785,6 +3817,82 @@ async function salvarAcademiaSuperAdmin(){
 }
 function editarAcademiaSuperAdmin(id){ const a=superAdminAcademias.find(x=>Number(x.id)===Number(id)); if(!a)return; superAdminAcademiaEditando=a.id; document.getElementById("superAdminAcademiaNome").value=a.nome||""; document.getElementById("superAdminAcademiaCidade").value=a.cidade||""; document.getElementById("superAdminAcademiaCor").value=a.cor_primaria||"#D97706"; document.getElementById("superAdminSalvarBtn").textContent="Salvar alterações"; document.getElementById("superAdminCancelarBtn").style.display="inline-flex"; }
 function cancelarEdicaoAcademia(){ superAdminAcademiaEditando=null; document.getElementById("superAdminAcademiaNome").value=""; document.getElementById("superAdminAcademiaCidade").value=""; document.getElementById("superAdminAcademiaCor").value="#D97706"; document.getElementById("superAdminSalvarBtn").textContent="Cadastrar academia"; document.getElementById("superAdminCancelarBtn").style.display="none"; }
+async function carregarUsuariosSuperAdmin(){
+  if(!superAdminSomente()) return;
+  const lista=document.getElementById("superAdminListaUsuarios");
+  if(lista) lista.innerHTML='<div class="loading">Carregando usuários...</div>';
+  try{
+    const {data,error}=await sb.rpc("admin_listar_perfis");
+    if(error) throw error;
+    superAdminUsuarios=Array.isArray(data)?data:[];
+    const total=(id)=>{const el=document.getElementById(id);if(el)el.textContent=String(superAdminUsuarios.length);};
+    total("superAdminTotalUsuarios");
+    const professores=superAdminUsuarios.filter(u=>u.papel==="professor").length;
+    const alunos=superAdminUsuarios.filter(u=>u.papel==="aluno").length;
+    document.getElementById("superAdminTotalProfessores").textContent=String(professores);
+    document.getElementById("superAdminTotalAlunos").textContent=String(alunos);
+    const academias=[...new Map(superAdminUsuarios.filter(u=>u.academia_id!=null).map(u=>[String(u.academia_id),{id:u.academia_id,nome:u.academia_nome||("Academia "+u.academia_id)}])).values()];
+    const options='<option value="">Todas as academias</option>'+academias.map(a=>`<option value="${escaparHTML(String(a.id))}">${escaparHTML(a.nome)}</option>`).join("");
+    const filtro=document.getElementById("superAdminFiltroAcademia");
+    if(filtro){const anterior=filtro.value;filtro.innerHTML=options;filtro.value=academias.some(a=>String(a.id)===anterior)?anterior:"";}
+    const editAcademia=document.getElementById("superAdminUsuarioAcademia");
+    if(editAcademia){const anterior=editAcademia.value;editAcademia.innerHTML='<option value="">Selecione a academia</option>'+superAdminAcademias.map(a=>`<option value="${a.id}">${escaparHTML(a.nome)}</option>`).join("");if(anterior)editAcademia.value=anterior;}
+    renderizarUsuariosSuperAdmin();
+  }catch(e){
+    if(lista) lista.innerHTML=`<div class="error-inline">Não foi possível carregar os usuários: ${escaparHTML(e?.message||String(e))}</div>`;
+  }
+}
+function renderizarUsuariosSuperAdmin(){
+  const el=document.getElementById("superAdminListaUsuarios");if(!el)return;
+  const busca=(document.getElementById("superAdminBuscaUsuario")?.value||"").trim().toLocaleLowerCase();
+  const academia=document.getElementById("superAdminFiltroAcademia")?.value||"";
+  const papel=document.getElementById("superAdminFiltroPapel")?.value||"";
+  const filtrados=superAdminUsuarios.filter(u=>{
+    const texto=[u.nome,u.id,u.user_id].join(" ").toLocaleLowerCase();
+    return (!busca||texto.includes(busca))&&(!academia||String(u.academia_id)===academia)&&(!papel||u.papel===papel);
+  });
+  if(!filtrados.length){el.innerHTML='<div class="empty-state">Nenhum usuário encontrado.</div>';return;}
+  el.innerHTML=filtrados.map(u=>{
+    const bloqueado=u.papel==="super_admin";
+    return `<div class="checkin-card" style="text-align:left;margin-bottom:9px;"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;"><div style="min-width:180px;flex:1;"><strong>${escaparHTML(u.nome||"Sem nome")}</strong><div class="muted">${escaparHTML(u.papel||"Sem papel")} · ${escaparHTML(u.academia_nome||"Sem academia")}</div><div class="muted">Perfil #${escaparHTML(String(u.id))}</div></div><button class="secondary-btn" ${bloqueado?"disabled title=\"O perfil Super Admin não pode ser editado por esta tela.\"":""} onclick="editarUsuarioSuperAdmin(${Number(u.id)})">Editar</button></div></div>`;
+  }).join("");
+}
+function editarUsuarioSuperAdmin(id){
+  if(!superAdminSomente())return;
+  const u=superAdminUsuarios.find(x=>Number(x.id)===Number(id));if(!u||u.papel==="super_admin")return;
+  superAdminUsuarioEditando=u.id;
+  document.getElementById("superAdminUsuarioIdentificacao").textContent=`Perfil #${u.id} · Usuário Auth: ${u.user_id}`;
+  document.getElementById("superAdminUsuarioNome").value=u.nome||"";
+  document.getElementById("superAdminUsuarioPapel").value=u.papel||"aluno";
+  document.getElementById("superAdminUsuarioAcademia").value=u.academia_id==null?"":String(u.academia_id);
+  document.getElementById("superAdminUsuarioFaixa").value=u.faixa||"";
+  document.getElementById("superAdminUsuarioGrau").value=u.grau==null?"":String(u.grau);
+  const editor=document.getElementById("superAdminEditorUsuario");editor.style.display="block";editor.scrollIntoView({behavior:"smooth",block:"center"});
+}
+function cancelarEdicaoUsuarioSuperAdmin(){superAdminUsuarioEditando=null;const editor=document.getElementById("superAdminEditorUsuario");if(editor)editor.style.display="none";}
+async function salvarUsuarioSuperAdmin(){
+  if(!superAdminSomente()||superAdminUsuarioEditando===null)return;
+  const nome=document.getElementById("superAdminUsuarioNome").value.trim();
+  const papel=document.getElementById("superAdminUsuarioPapel").value;
+  const academiaRaw=document.getElementById("superAdminUsuarioAcademia").value;
+  const faixa=document.getElementById("superAdminUsuarioFaixa").value||null;
+  const grauRaw=document.getElementById("superAdminUsuarioGrau").value;
+  if(!nome){superAdminMsg("Informe o nome do usuário.","error");return;}
+  if(!academiaRaw){superAdminMsg("Selecione a academia do usuário.","error");return;}
+  const grau=grauRaw===""?null:Number(grauRaw);
+  if(faixa!==null&&grau===null){superAdminMsg("Selecione o grau da faixa.","error");return;}
+  const botao=document.getElementById("superAdminSalvarUsuarioBtn");botao.disabled=true;
+  try{
+    const {error}=await sb.rpc("admin_gerenciar_perfil",{
+      p_id:superAdminUsuarioEditando,p_nome:nome,p_papel:papel,
+      p_academia_id:Number(academiaRaw),p_faixa:faixa,p_grau:grau
+    });
+    if(error)throw error;
+    cancelarEdicaoUsuarioSuperAdmin();superAdminMsg("Usuário atualizado com sucesso.");
+    await carregarUsuariosSuperAdmin();
+  }catch(e){superAdminMsg("Não foi possível atualizar o usuário: "+(e?.message||String(e)),"error");}
+  finally{botao.disabled=false;}
+}
 async function sairSuperAdmin(){ await sb.auth.signOut(); location.reload(); }
 
 /* =========================================================
