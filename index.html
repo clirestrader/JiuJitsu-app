@@ -3091,7 +3091,20 @@ async function carregarGraduacoesHome(){
 ========================================================= */
 
 async function abrirTelaAulas(){
+  function preencherFiltroFaixaAulas(){
+  const sel=document.getElementById("filtroAulaFaixa");
+  if(!sel || sel.options.length>1) return;
+  FAIXAS.forEach(f=>{
+    const o=document.createElement("option");
+    o.value=f.valor;
+    o.textContent=f.nome;
+    sel.appendChild(o);
+  });
+}
+
+async function abrirTelaAulas(){
   go("aulas");
+  preencherFiltroFaixaAulas();;
   const el=document.getElementById("aulasList");
   el.innerHTML='<div class="loading">Carregando...</div>';
   const data=await carregarAulasAcademia();
