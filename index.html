@@ -2214,8 +2214,8 @@ async function carregarHistoricoPerfil(){
   if(error){ el.innerHTML='<div class="profile-note">Histórico indisponível no momento.</div>'; return; }
   if(!data || !data.length){ el.innerHTML='<div class="profile-note">Sua primeira graduação registrada aparecerá aqui.</div>'; return; }
   el.innerHTML=data.map(g=>{
-    const f=faixaInfo(g.faixa);
-    return `<div style="padding:10px 0;border-bottom:1px solid var(--border);"><div style="display:flex;justify-content:space-between;gap:8px;"><strong>${escaparHTML(f.nome)}</strong><span style="font-size:11px;color:var(--muted);">${formatarDataCurta(g.data_graduacao)}</span></div><div style="font-size:11px;color:var(--muted);margin-top:3px;">${Number(g.grau)||0} ${Number(g.grau)===1?"grau":"graus"}</div></div>`;
+    const f=faixaInfo(g.faixa_nova);
+    return `<div style="padding:10px 0;border-bottom:1px solid var(--border);"><div style="display:flex;justify-content:space-between;gap:8px;"><strong>${escaparHTML(f.nome)}</strong><span style="font-size:11px;color:var(--muted);">${formatarDataCurta(g.data_graduacao)}</span></div><div style="font-size:11px;color:var(--muted);margin-top:3px;">${Number(g.grau_novo)||0} ${Number(g.grau)===1?"grau":"graus"}</div></div>`;
   }).join("");
 }
 
