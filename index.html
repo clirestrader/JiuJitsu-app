@@ -2183,8 +2183,8 @@ async function carregarResumoPerfil(){
   if(!currentPerfil) return;
   try{
     const [{count:freqCount}, {count:favCount}, {count:gradCount}]=await Promise.all([
-      sb.from("presencas").select("id",{count:"exact",head:true}).eq("aluno_id",currentPerfil.id),
-      sb.from("tecnicas_favoritas").select("id",{count:"exact",head:true}).eq("aluno_id",currentPerfil.id),
+      sb.from("presencas").select("id",{count:"exact",head:true})..eq("aluno_id",currentUser.id),
+      sb.from("tecnicas_favoritas").select("id",{count:"exact",head:true})..eq("aluno_id",currentUser.id),
       sb.from("graduacoes").select("id",{count:"exact",head:true}).eq("aluno_id",currentPerfil.id)
     ]);
     setText("profileStatAulas",String(freqCount ?? 0),"0");
