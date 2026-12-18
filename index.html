@@ -1426,7 +1426,8 @@ h1,h2,h3{
         <button class="btn-checkin" onclick="abrirProfSecao('alunos')">Gerenciar alunos</button>
         <button class="btn-checkin" onclick="abrirProfSecao('presencas')">Gerenciar presença</button>
         <button class="btn-checkin" onclick="abrirProfSecao('aulas')">Gerenciar aulas</button>
-        <button class="btn-checkin" style="background:var(--card);border:1px solid var(--border);" onclick="abrirProfessor()">Atualizar dados</button>
+        <button class="btn-checkin" style="background:var(--card);border:1px solid var(--border);" onclick="abrirProfessor()">        <button class="btn-checkin" style="background:var(--card);border:1px solid var(--border);" onclick="abrirProfessor()">Atualizar dados</button>
+        <button class="btn-checkin" style="grid-column:1/-1;" onclick="abrirProfSecao('marca')">Personalizar academia</button>
       </div>
       <div class="prof-note">As alterações respeitam as permissões do Supabase. Se uma operação for bloqueada, o sistema exibirá o erro em vez de fingir que foi salva.</div>
     </div>
@@ -2016,6 +2017,7 @@ async function loadUserAndGo(){
 
   currentAcademiaNome =
     academia ? academia.nome : "";
+    await carregarTemaAcademia();
 
   // ISOLAMENTO DE AMBIENTE:
   if(currentPerfil.papel === "professor") {
@@ -3573,6 +3575,7 @@ function abrirProfSecao(secao){
   if(secao==="alunos") carregarGestaoAlunos();
   if(secao==="aulas") carregarGestaoAulas();
   if(secao==="presencas") carregarGestaoPresencas();
+  if(secao==="marca") carregarMarca();
 }
 
 async function abrirProfessor(){
@@ -4035,6 +4038,7 @@ function buildTabbars(){
 }
 
 function go(id){
+  if(id === "login"){ aplicarTema(null); aplicarLogo(null); }
 
   // Nunca permitir que os dois ambientes compartilhem a navegação.
   const papel = currentPerfil?.papel;
