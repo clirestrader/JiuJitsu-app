@@ -3213,7 +3213,7 @@ async function abrirAula(id){
   try{video=await resolverVideoAula(data.video_url);}
   catch(e){conteudo.innerHTML='<div class="error-inline">Não foi possível abrir o vídeo: '+escaparHTML(e.message)+'</div>';return;}
 
-  const favData = currentPerfil?.papel === "aluno" ? (await sb.from("tecnicas_favoritas").select("id")..eq("aluno_id",currentUser.id).eq("aula_id",id).maybeSingle()).data : null;
+  const favData = currentPerfil?.papel === "aluno" ? (await sb.from("tecnicas_favoritas").select("id").eq("aluno_id",currentUser.id).eq("aula_id",id).maybeSingle()).data : null;
   const jaFavoritada = !!favData;
 
   conteudo.innerHTML = `
