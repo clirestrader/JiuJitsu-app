@@ -1383,6 +1383,21 @@ h1,h2,h3{
   <div class="tabbar" id="tabbar-perfil"></div>
 </div>
 
+<div class="screen" id="pendente">
+  <div class="login-top" style="margin-top:60px;padding:0 24px;">
+    <div class="mark">JJ</div>
+    <h1 id="pendenteTitulo">Aguardando aprovação</h1>
+    <p id="pendenteTexto" style="line-height:1.5;"></p>
+  </div>
+  <div style="padding:0 24px;">
+    <div class="profile-card">
+      <div class="profile-field"><label>Academia</label><div class="value" id="pendenteAcademia">—</div></div>
+    </div>
+    <button class="btn-primary" onclick="loadUserAndGo()">Já fui aprovado? Atualizar</button>
+    <div class="login-toggle"><button class="btn-link" onclick="handleLogout()">Sair</button></div>
+  </div>
+</div>
+
 <!-- ================= PROFESSOR ================= -->
 <div class="screen" id="professor">
   <div class="app-header"><div><div class="greet">GESTÃO</div><h2>Painel do professor</h2></div><button class="btn-link" onclick="handleLogout()">Sair</button></div>
@@ -1417,6 +1432,7 @@ h1,h2,h3{
     </div>
 
     <div class="prof-section" id="profSec-alunos">
+      <div id="listaPendentes"></div>
       <div class="section-title">Alunos da academia</div>
       <div id="listaAlunos"><div class="loading">Carregando...</div></div>
     </div>
@@ -1580,6 +1596,7 @@ let aulaEmEdicaoId = null;
 let alunoEmEdicaoId = null;
 let alunoPresencaSelecionado = null;
 let alunosProfessorCache = [];
+let alunosPendentesCache = [];
 let professorSecaoAtual = "dashboard";
 let superAdminAcademias = [];
 let superAdminAcademiaEditando = null;
@@ -1984,6 +2001,11 @@ async function loadUserAndGo(){
     return;
   }
 
+  if(currentPerfil.papel === "aluno" && currentPerfil.status !== "ativo") {
+    mostrarPendente();
+    return;
+  }
+
   renderPerfil();
   renderFaixaCard();
 
@@ -1995,6 +2017,18 @@ async function loadUserAndGo(){
     carregarFavoritosHome(),
     carregarGraduacoesHome()
   ]);
+}
+
+function mostrarPendente(){
+  const recusado = currentPerfil.status === "recusado";
+  document.getElementById("pendenteTitulo").textContent =
+    recusado ? "Cadastro não aprovado" : "Aguardando aprovação";
+  document.getElementById("pendenteTexto").textContent =
+    recusado
+      ? "Seu cadastro não foi aprovado pelo professor. Fale com a academia para mais informações."
+      : "Seu cadastro foi enviado. Assim que o professor aprovar, você terá acesso às aulas e à frequência.";
+  document.getElementById("pendenteAcademia").textContent = currentAcademiaNome || "—";
+  go("pendente");
 }
 
 /* =========================================================
@@ -3527,7 +3561,7 @@ async function carregarGestaoAlunos(){
   // é consultado ou exibido.
   const {data:perfisAcademia,error}=await sb
     .from("perfis")
-    .select("id,user_id,academia_id,nome,papel,faixa,grau,avatar_letra,created_at")
+    .select("id,user_id,academia_id,nome,papel,faixa,grau,avatar_letra,created_at,status")
     .eq("academia_id",currentPerfil.academia_id)
     .order("nome");
 
@@ -3538,7 +3572,10 @@ async function carregarGestaoAlunos(){
   }
 
   const todosPerfis=perfisAcademia||[];
-  alunosProfessorCache=todosPerfis.filter(a=>String(a.papel||"").trim().toLowerCase()==="aluno");
+  const todosAlunos=todosPerfis.filter(a=>String(a.papel||"").trim().toLowerCase()==="aluno");
+  alunosProfessorCache=todosAlunos.filter(a=>a.status==="ativo");
+  alunosPendentesCache=todosAlunos.filter(a=>a.status==="pendente");
+  renderPendentes();
   window.alunosProfessor=alunosProfessorCache;
 
   const porFaixa=FAIXAS.reduce((acc,f)=>(acc[f.valor]=0,acc),{});
@@ -3583,6 +3620,33 @@ async function carregarGestaoAlunos(){
 
   el.innerHTML=`<div class="professor-search-row"><input id="buscaAlunoProfessor" class="professor-search" type="search" placeholder="Buscar aluno por nome..." oninput="filtrarAlunosProfessor()"><select id="filtroFaixaProfessor" class="professor-search-select" onchange="filtrarAlunosProfessor()"><option value="">Todas as faixas</option>${FAIXAS.map(f=>`<option value="${f.valor}">${f.nome}</option>`).join("")}</select></div><div id="listaAlunosResultados"></div>`;
   renderListaAlunosProfessor(alunosProfessorCache);
+}
+
+function renderPendentes(){
+  const el=document.getElementById("listaPendentes");
+  const nav=document.getElementById("profNavAlunos");
+  const lista=alunosPendentesCache||[];
+  if(nav) nav.textContent = lista.length ? `Alunos (${lista.length})` : "Alunos";
+  if(!el) return;
+  if(!lista.length){ el.innerHTML=""; return; }
+  el.innerHTML=`<div class="profile-card" style="border-color:var(--blue);">
+    <div class="profile-card-title">Aguardando aprovação (${lista.length})</div>
+    ${lista.map(a=>`<div class="prof-table-row">
+      <div class="prof-row-main"><strong>${escaparHTML(a.nome||"Sem nome")}</strong>
+        <span>Cadastro em ${escaparHTML(formatarDataCurta(String(a.created_at||"").slice(0,10)))}</span></div>
+      <div class="prof-row-actions">
+        <button class="btn-small primary" onclick="decidirAluno(${Number(a.id)},true)">Aprovar</button>
+        <button class="btn-small danger" onclick="decidirAluno(${Number(a.id)},false)">Recusar</button>
+      </div></div>`).join("")}
+  </div>`;
+}
+
+async function decidirAluno(id,aprovar){
+  if(!professorSomente())return;
+  if(!aprovar && !confirm("Recusar este cadastro?"))return;
+  const {error}=await sb.rpc("professor_decidir_aluno",{p_aluno_id:Number(id),p_aprovar:aprovar});
+  if(error){alert("Não foi possível concluir: "+error.message);console.error(error);return;}
+  await carregarGestaoAlunos();
 }
 
 function renderListaAlunosProfessor(alunos){
@@ -3951,6 +4015,10 @@ function go(id){
 
   if(papel === "aluno" && telasProfessor.has(id)) {
     id = "home";
+  }
+
+  if(papel === "aluno" && currentPerfil?.status !== "ativo" && telasAluno.has(id)) {
+    id = "pendente";
   }
 
   document.querySelectorAll(".screen").forEach(s =>
