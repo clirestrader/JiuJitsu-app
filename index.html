@@ -2183,8 +2183,8 @@ async function carregarResumoPerfil(){
   if(!currentPerfil) return;
   try{
     const [{count:freqCount}, {count:favCount}, {count:gradCount}]=await Promise.all([
-      sb.from("presencas").select("id",{count:"exact",head:true})..eq("aluno_id",currentUser.id),
-      sb.from("tecnicas_favoritas").select("id",{count:"exact",head:true})..eq("aluno_id",currentUser.id),
+      sb.from("presencas").select("id",{count:"exact",head:true}).eq("aluno_id",currentUser.id),
+      sb.from("tecnicas_favoritas").select("id",{count:"exact",head:true}).eq("aluno_id",currentUser.id),
       sb.from("graduacoes").select("id",{count:"exact",head:true}).eq("aluno_id",currentPerfil.id)
     ]);
     setText("profileStatAulas",String(freqCount ?? 0),"0");
@@ -2215,7 +2215,7 @@ async function carregarHistoricoPerfil(){
   if(!data || !data.length){ el.innerHTML='<div class="profile-note">Sua primeira graduação registrada aparecerá aqui.</div>'; return; }
   el.innerHTML=data.map(g=>{
     const f=faixaInfo(g.faixa_nova);
-    return `<div style="padding:10px 0;border-bottom:1px solid var(--border);"><div style="display:flex;justify-content:space-between;gap:8px;"><strong>${escaparHTML(f.nome)}</strong><span style="font-size:11px;color:var(--muted);">${formatarDataCurta(g.data_graduacao)}</span></div><div style="font-size:11px;color:var(--muted);margin-top:3px;">${Number(g.grau_novo)||0} ${Number(g.grau)===1?"grau":"graus"}</div></div>`;
+    return `<div style="padding:10px 0;border-bottom:1px solid var(--border);"><div style="display:flex;justify-content:space-between;gap:8px;"><strong>${escaparHTML(f.nome)}</strong><span style="font-size:11px;color:var(--muted);">${formatarDataCurta(g.data_graduacao)}</span></div><div style="font-size:11px;color:var(--muted);margin-top:3px;">${Number(g.grau_novo)||0} ${Number(g.grau_novo)===1?"grau":"graus"}</div></div>`;
   }).join("");
 }
 
@@ -3090,7 +3090,7 @@ async function carregarGraduacoesHome(){
    LISTA DE AULAS
 ========================================================= */
 
-async function abrirTelaAulas(){
+
   function preencherFiltroFaixaAulas(){
   const sel=document.getElementById("filtroAulaFaixa");
   if(!sel || sel.options.length>1) return;
