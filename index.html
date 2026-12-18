@@ -1456,7 +1456,29 @@ h1,h2,h3{
       <div class="section-title">Aulas publicadas</div>
       <div id="profAulasList"><div class="loading">Carregando...</div></div>
     </div>
-
+    <div class="prof-section" id="profSec-marca">
+      <div class="section-title">Personalizar academia</div>
+      <div class="prof-form">
+        <div id="marcaMsg"></div>
+        <label>Nome da academia</label>
+        <input id="marcaNome" type="text" maxlength="80" style="margin-bottom:8px;">
+        <label>Endereço</label>
+        <input id="marcaEndereco" type="text" maxlength="200" style="margin-bottom:8px;">
+        <label>Cor principal do app</label>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+          <input id="marcaCor" type="color" value="#2e6fe0" oninput="sincronizarCorMarca('cor')" style="width:56px;height:40px;padding:2px;">
+          <input id="marcaCorTexto" type="text" maxlength="7" value="#2E6FE0" oninput="sincronizarCorMarca('texto')" style="flex:1;">
+          <button class="btn-small" onclick="restaurarCorPadraoMarca()">Padrão</button>
+        </div>
+        <label>Logo (PNG, JPG ou WebP, até 2 MB)</label>
+        <div id="marcaLogoPreview"></div>
+        <input id="marcaLogoArquivo" type="file" accept="image/png,image/jpeg,image/webp">
+        <div class="prof-note">A cor muda o app inteiro enquanto você escolhe (pré-visualização). Ela só fica salva para os alunos depois de tocar em Salvar.</div>
+        <div class="prof-form-actions">
+          <button class="btn-small primary" id="btnSalvarMarca" onclick="salvarMarca()">Salvar</button>
+        </div>
+      </div>
+    </div>
     <div class="prof-section" id="profSec-presencas">
       <div class="section-title">Controle de presença</div>
       <div class="prof-toolbar"><div style="font-size:11px;color:var(--muted);">Selecione um aluno para visualizar e administrar os registros.</div></div>
