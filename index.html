@@ -3996,6 +3996,168 @@ async function salvarUsuarioSuperAdmin(){
   finally{botao.disabled=false;}
 }
 async function sairSuperAdmin(){ await sb.auth.signOut(); location.reload(); }
+  
+/* =========================================================
+   MARCA DA ACADEMIA (logo e cor)
+========================================================= */
+let marcaLogoUrlAtual = null;
+let marcaLogoRemover = false;
+
+function corValida(c){
+  return /^#[0-9A-Fa-f]{6}$/.test(String(c||""));
+}
+
+function corMuitoClara(hex){
+  const n=parseInt(hex.slice(1),16);
+  const r=(n>>16)&255, g=(n>>8)&255, b=n&255;
+  return (0.299*r + 0.587*g + 0.114*b) > 186;
+}
+
+function ajustarCor(hex,fator){
+  const n=parseInt(hex.slice(1),16);
+  const canais=[(n>>16)&255,(n>>8)&255,n&255].map(v=>
+    Math.min(255,Math.max(0,Math.round(v*fator)))
+  );
+  return "#"+canais.map(v=>v.toString(16).padStart(2,"0")).join("");
+}
+
+function aplicarTema(cor){
+  const base = corValida(cor) ? cor : "#2E6FE0";
+  const raiz = document.documentElement.style;
+  raiz.setProperty("--blue",base);
+  raiz.setProperty("--blue-dim",ajustarCor(base,0.72));
+}
+
+function aplicarLogo(url){
+  document.querySelectorAll(".logo-academia-wrap").forEach(w=>{
+    const header=w.parentNode;
+    const original=w.lastElementChild;
+    header.insertBefore(original,w);
+    w.remove();
+  });
+  if(!url) return;
+  ["home","aulas","frequencia","perfil","professor"].forEach(id=>{
+    const header=document.querySelector("#"+id+" .app-header");
+    const primeiro=header && header.firstElementChild;
+    if(!primeiro) return;
+    const wrap=document.createElement("div");
+    wrap.className="logo-academia-wrap";
+    wrap.style.cssText="display:flex;align-items:center;gap:12px;min-width:0;";
+    const img=document.createElement("img");
+    img.src=url;
+    img.alt="Logo da academia";
+    img.style.cssText="height:36px;width:36px;border-radius:50%;object-fit:cover;flex:none;";
+    header.insertBefore(wrap,primeiro);
+    wrap.appendChild(img);
+    wrap.appendChild(primeiro);
+  });
+}
+
+async function carregarTemaAcademia(){
+  try{
+    const {data}=await sb.from("academias").select("cor_primaria,logo_url").eq("id",currentPerfil.academia_id).single();
+    aplicarTema(data?.cor_primaria);
+    aplicarLogo(data?.logo_url||null);
+  }catch(e){
+    aplicarTema(null);
+  }
+}
+
+function marcaMsg(texto,tipo){
+  const el=document.getElementById("marcaMsg");
+  if(el) el.innerHTML=`<div class="msg ${tipo==="error"?"error":"ok"}">${escaparHTML(texto)}</div>`;
+}
+
+function renderMarcaLogo(){
+  const el=document.getElementById("marcaLogoPreview");
+  if(!el) return;
+  if(marcaLogoUrlAtual && !marcaLogoRemover){
+    el.innerHTML=`<div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;"><img src="${escaparHTML(marcaLogoUrlAtual)}" alt="Logo atual" style="height:56px;width:56px;border-radius:50%;object-fit:cover;"><button class="btn-small danger" onclick="removerLogoMarca()">Remover logo</button></div>`;
+  }else{
+    el.innerHTML='<div class="prof-note" style="margin:0 0 8px;">Nenhuma logo cadastrada.</div>';
+  }
+}
+
+function removerLogoMarca(){
+  marcaLogoRemover=true;
+  document.getElementById("marcaLogoArquivo").value="";
+  renderMarcaLogo();
+}
+
+function sincronizarCorMarca(origem){
+  const seletor=document.getElementById("marcaCor");
+  const texto=document.getElementById("marcaCorTexto");
+  if(origem==="cor"){
+    texto.value=seletor.value.toUpperCase();
+  }else if(corValida(texto.value)){
+    seletor.value=texto.value.toLowerCase();
+  }
+  if(corValida(texto.value)) aplicarTema(texto.value);
+}
+
+function restaurarCorPadraoMarca(){
+  document.getElementById("marcaCor").value="#2e6fe0";
+  document.getElementById("marcaCorTexto").value="#2E6FE0";
+  aplicarTema("#2E6FE0");
+}
+
+async function carregarMarca(){
+  if(!professorSomente()) return;
+  document.getElementById("marcaMsg").innerHTML="";
+  const {data,error}=await sb.from("academias").select("nome,endereco,cor_primaria,logo_url").eq("id",currentPerfil.academia_id).single();
+  if(error || !data){ marcaMsg("Não foi possível carregar os dados da academia.","error"); return; }
+  marcaLogoUrlAtual=data.logo_url||null;
+  marcaLogoRemover=false;
+  const cor=corValida(data.cor_primaria) ? data.cor_primaria : "#2E6FE0";
+  document.getElementById("marcaNome").value=data.nome||"";
+  document.getElementById("marcaEndereco").value=data.endereco||"";
+  document.getElementById("marcaCor").value=cor.toLowerCase();
+  document.getElementById("marcaCorTexto").value=cor.toUpperCase();
+  document.getElementById("marcaLogoArquivo").value="";
+  renderMarcaLogo();
+}
+
+async function enviarLogoMarca(arquivo){
+  const extensoes={"image/png":"png","image/jpeg":"jpg","image/webp":"webp"};
+  const ext=extensoes[arquivo.type];
+  if(!ext) throw new Error("Use uma imagem PNG, JPG ou WebP.");
+  if(arquivo.size>2*1024*1024) throw new Error("A logo deve ter no máximo 2 MB.");
+  const caminho=`${currentPerfil.academia_id}/logo-${Date.now()}.${ext}`;
+  const {error}=await sb.storage.from("logos-academias").upload(caminho,arquivo,{contentType:arquivo.type,cacheControl:"3600",upsert:false});
+  if(error) throw error;
+  return sb.storage.from("logos-academias").getPublicUrl(caminho).data.publicUrl;
+}
+
+async function salvarMarca(){
+  if(!professorSomente()) return;
+  const nome=document.getElementById("marcaNome").value.trim();
+  const endereco=document.getElementById("marcaEndereco").value.trim();
+  const cor=document.getElementById("marcaCorTexto").value.trim();
+  const arquivo=document.getElementById("marcaLogoArquivo").files?.[0];
+  if(!nome){ marcaMsg("Informe o nome da academia.","error"); return; }
+  if(!corValida(cor)){ marcaMsg("Cor inválida. Use o formato #RRGGBB.","error"); return; }
+  if(corMuitoClara(cor) && !confirm("Essa cor é muito clara e o texto branco pode ficar difícil de ler. Salvar mesmo assim?")) return;
+  const botao=document.getElementById("btnSalvarMarca");
+  botao.disabled=true;
+  try{
+    let logo=null;
+    if(arquivo) logo=await enviarLogoMarca(arquivo);
+    else if(marcaLogoRemover) logo="";
+    const {error}=await sb.rpc("professor_atualizar_marca",{
+      p_nome:nome,p_endereco:endereco||null,p_cor_primaria:cor,p_logo_url:logo
+    });
+    if(error) throw error;
+    currentAcademiaNome=nome;
+    await carregarTemaAcademia();
+    await carregarMarca();
+    marcaMsg("Marca da academia atualizada com sucesso.","ok");
+  }catch(e){
+    console.error(e);
+    marcaMsg("Não foi possível salvar: "+(e.message||String(e)),"error");
+  }finally{
+    botao.disabled=false;
+  }
+}
 
 /* =========================================================
    NAVEGAÇÃO
