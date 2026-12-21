@@ -4035,6 +4035,86 @@ async function excluirAlunoProfessor(perfilId){
 }
   
 /* =========================================================
+   PROFESSOR — ATIVAR / INATIVAR ALUNO
+========================================================= */
+let alunosInativosCache = [];
+
+async function alterarStatusAlunoProfessor(perfilId,ativar){
+  if(!professorSomente()) return;
+  const origem = ativar ? alunosInativosCache : alunosProfessorCache;
+  const aluno=(origem||[]).find(a=>String(a.id)===String(perfilId));
+  if(!aluno) return;
+  if(!ativar && !confirm('Inativar "'+(aluno.nome||"Sem nome")+'"?\nEle perde o acesso às aulas e à frequência e verá um aviso no app. O histórico fica guardado e você pode reativar depois.')) return;
+  const {error}=await sb.rpc("professor_alterar_status_aluno",{p_aluno_id:Number(perfilId),p_ativo:ativar});
+  if(error){
+    alert("Não foi possível alterar o status: "+error.message);
+    console.error(error);
+    return;
+  }
+  fecharDetalhesAluno();
+  await carregarGestaoAlunos();
+}
+
+async function carregarInativosProfessor(){
+  if(!currentPerfil || currentPerfil.papel!=="professor") return;
+  const lista=document.getElementById("listaAlunos");
+  if(!lista) return;
+  let caixa=document.getElementById("listaInativos");
+  if(!caixa){
+    caixa=document.createElement("div");
+    caixa.id="listaInativos";
+    lista.insertAdjacentElement("afterend",caixa);
+  }
+  const {data,error}=await sb.from("perfis").select("id,user_id,nome,faixa,grau,status").eq("academia_id",currentPerfil.academia_id).eq("papel","aluno").eq("status","inativo").order("nome");
+  if(error){ caixa.innerHTML=""; console.error(error); return; }
+  alunosInativosCache=data||[];
+  if(!alunosInativosCache.length){ caixa.innerHTML=""; return; }
+  caixa.innerHTML='<div class="section-title" style="margin-top:22px;">Alunos inativos ('+alunosInativosCache.length+')</div><div class="profile-card">'+
+    alunosInativosCache.map(a=>{
+      const f=faixaInfo(a.faixa), grau=Number(a.grau)||0;
+      return `<div class="prof-table-row"><div class="prof-row-main"><strong>${escaparHTML(a.nome||"Sem nome")}</strong><span>${escaparHTML(f.nome)} · ${grau} ${grau===1?"grau":"graus"}</span></div><div class="prof-row-actions"><button class="btn-small primary" onclick="alterarStatusAlunoProfessor(${Number(a.id)},true)">Reativar</button></div></div>`;
+    }).join("")+'</div>';
+}
+
+// Depois de carregar a lista normal, carrega também a de inativos.
+const carregarGestaoAlunosOriginal = carregarGestaoAlunos;
+carregarGestaoAlunos = async function(){
+  await carregarGestaoAlunosOriginal();
+  await carregarInativosProfessor();
+};
+
+// Acrescenta o botão "Inativar aluno" em cada linha da lista de ativos.
+const renderListaAlunosAntesInativar = renderListaAlunosProfessor;
+renderListaAlunosProfessor = function(alunos){
+  renderListaAlunosAntesInativar(alunos);
+  const linhas=document.querySelectorAll("#listaAlunosResultados .aluno-row");
+  linhas.forEach((linha,i)=>{
+    const a=alunos[i];
+    const controles=linha.querySelector(".aluno-controls");
+    if(!a || !controles) return;
+    const botao=document.createElement("button");
+    botao.textContent="Inativar aluno";
+    botao.style.cssText="background:transparent;border:1px solid var(--border);color:var(--muted);";
+    botao.onclick=()=>alterarStatusAlunoProfessor(a.id,false);
+    controles.appendChild(botao);
+  });
+};
+
+/* =========================================================
+   ALUNO — AVISO DE MATRÍCULA INATIVA
+========================================================= */
+const mostrarPendenteOriginal = mostrarPendente;
+mostrarPendente = function(){
+  mostrarPendenteOriginal();
+  const botao=document.querySelector("#pendente .btn-primary");
+  const inativo = currentPerfil && currentPerfil.status==="inativo";
+  if(inativo){
+    document.getElementById("pendenteTitulo").textContent="Matrícula inativa";
+    document.getElementById("pendenteTexto").textContent="Sua matrícula nesta academia está inativa, por isso você está sem acesso às aulas e à frequência. Fale com o seu professor para reativar.";
+  }
+  if(botao) botao.textContent = inativo ? "Já fui reativado? Atualizar" : "Já fui aprovado? Atualizar";
+};
+/* =========================================================
    SUPER ADMIN — EXCLUIR USUÁRIO
 ========================================================= */
 renderizarUsuariosSuperAdmin = function(){
