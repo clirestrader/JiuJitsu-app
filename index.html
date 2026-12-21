@@ -3998,6 +3998,43 @@ async function salvarUsuarioSuperAdmin(){
 async function sairSuperAdmin(){ await sb.auth.signOut(); location.reload(); }
   
 /* =========================================================
+   PROFESSOR — EXCLUIR ALUNO
+========================================================= */
+renderListaAlunosProfessor = function(alunos){
+  const el=document.getElementById("listaAlunosResultados"); if(!el)return;
+  if(!alunos.length){el.innerHTML='<div class="empty-state">Nenhum aluno encontrado.</div>';return;}
+  el.innerHTML=alunos.map(a=>{
+    const f=faixaInfo(a.faixa), grau=Math.max(0,Math.min(4,Number(a.grau)||0)), inicial=escaparHTML((a.nome||"A").charAt(0).toUpperCase());
+    return `<div class="aluno-row"><div class="aluno-identidade" onclick="abrirDetalhesAluno('${String(a.id).replace(/'/g,"\\'")}')"><div class="aluno-avatar-mini">${inicial}</div><div><div class="nome">${escaparHTML(a.nome||"Sem nome")}</div><div class="faixa">${escaparHTML(f.nome)} · ${grau} ${grau===1?"grau":"graus"}</div></div></div><div class="aluno-controls"><button onclick="editarAluno('${String(a.id).replace(/'/g,"\\'")}')">Editar aluno</button><button onclick="abrirPresencasAluno('${String(a.id).replace(/'/g,"\\'")}')">Presenças</button><select id="faixaSel-${a.id}">${FAIXAS.map(f=>`<option value="${f.valor}" ${f.valor===a.faixa?"selected":""}>${f.nome}</option>`).join("")}</select><input type="number" id="grauInput-${a.id}" min="0" max="4" value="${grau}"><button onclick="graduarAluno('${String(a.id).replace(/'/g,"\\'")}')">Salvar graduação</button><button style="background:transparent;border:1px solid rgba(217,83,79,.5);color:#F3B4B1;" onclick="excluirAlunoProfessor('${String(a.id).replace(/'/g,"\\'")}')">Excluir aluno</button></div></div>`;
+  }).join("");
+};
+
+async function excluirAlunoProfessor(perfilId){
+  if(!professorSomente()) return;
+  const aluno=(alunosProfessorCache||[]).find(a=>String(a.id)===String(perfilId));
+  if(!aluno) return;
+  const digitado=prompt(
+    'Excluir o aluno "'+(aluno.nome||"Sem nome")+'" para sempre?\n'+
+    'Presenças, favoritos e histórico de graduação dele serão apagados, e a conta dele deixa de existir.\n'+
+    'Esta ação não pode ser desfeita.\n\nDigite EXCLUIR para confirmar:'
+  );
+  if(digitado===null) return;
+  if(digitado.trim()!=="EXCLUIR"){
+    alert("Exclusão cancelada: a confirmação não bateu.");
+    return;
+  }
+  const {error}=await sb.rpc("professor_excluir_aluno",{p_aluno_id:Number(perfilId)});
+  if(error){
+    alert("Não foi possível excluir o aluno: "+error.message);
+    console.error(error);
+    return;
+  }
+  fecharDetalhesAluno();
+  await carregarGestaoAlunos();
+  alert("Aluno excluído com sucesso.");
+}
+  
+/* =========================================================
    SUPER ADMIN — EXCLUIR USUÁRIO
 ========================================================= */
 renderizarUsuariosSuperAdmin = function(){
