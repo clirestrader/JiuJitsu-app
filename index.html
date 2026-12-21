@@ -3998,6 +3998,67 @@ async function salvarUsuarioSuperAdmin(){
 async function sairSuperAdmin(){ await sb.auth.signOut(); location.reload(); }
   
 /* =========================================================
+   MARCA NA TELA DE LOGIN (por link da academia)
+========================================================= */
+function idAcademiaDoLink(){
+  const link=new URLSearchParams(window.location.search).get("academia");
+  if(link && /^\d{1,10}$/.test(link)) return link;
+  try{
+    const salvo=localStorage.getItem("ultimaAcademiaId");
+    if(salvo && /^\d{1,10}$/.test(salvo)) return salvo;
+  }catch(e){}
+  return null;
+}
+
+async function carregarMarcaLogin(){
+  const id=idAcademiaDoLink();
+  if(!id) return;
+  try{
+    const {data}=await sb.from("academias").select("id,nome,cor_primaria,logo_url").eq("id",id).maybeSingle();
+    if(!data) return;
+    aplicarTema(data.cor_primaria);
+    const titulo=document.querySelector("#login .login-top h1");
+    const marca=document.querySelector("#login .mark");
+    if(titulo) titulo.textContent=data.nome;
+    if(marca){
+      marca.innerHTML="";
+      if(data.logo_url){
+        const img=document.createElement("img");
+        img.src=data.logo_url;
+        img.alt="Logo "+data.nome;
+        img.style.cssText="width:100%;height:100%;border-radius:50%;object-fit:cover;";
+        marca.style.background="transparent";
+        marca.appendChild(img);
+      }else{
+        marca.style.background="";
+        marca.textContent=String(data.nome||"").split(/\s+/).filter(Boolean).slice(0,2).map(p=>p.charAt(0)).join("").toUpperCase()||"JJ";
+      }
+    }
+  }catch(e){
+    console.error(e);
+  }
+}
+
+function restringirAcademiaDoLink(){
+  const link=new URLSearchParams(window.location.search).get("academia");
+  if(!link || !/^\d{1,10}$/.test(link)) return;
+  const sel=document.getElementById("academiaSelect");
+  if(!sel) return;
+  const opcao=[...sel.options].find(o=>o.value===link);
+  if(!opcao) return;
+  sel.innerHTML="";
+  sel.appendChild(opcao);
+  sel.value=link;
+}
+
+// Faz o cadastro mostrar só a academia do link, sem mexer na função original.
+const carregarAcademiasOriginal = carregarAcademias;
+carregarAcademias = async function(){
+  await carregarAcademiasOriginal();
+  restringirAcademiaDoLink();
+};
+  
+/* =========================================================
    MARCA DA ACADEMIA (logo e cor)
 ========================================================= */
 let marcaLogoUrlAtual = null;
@@ -4058,6 +4119,7 @@ async function carregarTemaAcademia(){
     const {data}=await sb.from("academias").select("cor_primaria,logo_url").eq("id",currentPerfil.academia_id).single();
     aplicarTema(data?.cor_primaria);
     aplicarLogo(data?.logo_url||null);
+        try{ localStorage.setItem("ultimaAcademiaId",String(currentPerfil.academia_id)); }catch(e){}
   }catch(e){
     aplicarTema(null);
   }
@@ -4200,7 +4262,7 @@ function buildTabbars(){
 }
 
 function go(id){
-  if(id === "login"){ aplicarTema(null); aplicarLogo(null); }
+   if(id === "login"){ aplicarTema(null); aplicarLogo(null); carregarMarcaLogin(); }
 
   // Nunca permitir que os dois ambientes compartilhem a navegação.
   const papel = currentPerfil?.papel;
