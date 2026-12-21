@@ -3998,6 +3998,53 @@ async function salvarUsuarioSuperAdmin(){
 async function sairSuperAdmin(){ await sb.auth.signOut(); location.reload(); }
   
 /* =========================================================
+   SUPER ADMIN — EXCLUIR USUÁRIO
+========================================================= */
+renderizarUsuariosSuperAdmin = function(){
+  const el=document.getElementById("superAdminListaUsuarios");if(!el)return;
+  const busca=(document.getElementById("superAdminBuscaUsuario")?.value||"").trim().toLocaleLowerCase();
+  const academia=document.getElementById("superAdminFiltroAcademia")?.value||"";
+  const papel=document.getElementById("superAdminFiltroPapel")?.value||"";
+  const filtrados=superAdminUsuarios.filter(u=>{
+    const texto=[u.nome,u.id,u.user_id].join(" ").toLocaleLowerCase();
+    return (!busca||texto.includes(busca))&&(!academia||String(u.academia_id)===academia)&&(!papel||u.papel===papel);
+  });
+  if(!filtrados.length){el.innerHTML='<div class="empty-state">Nenhum usuário encontrado.</div>';return;}
+  el.innerHTML=filtrados.map(u=>{
+    const bloqueado=u.papel==="super_admin" ? "disabled" : "";
+    return `<div class="checkin-card" style="text-align:left;margin-bottom:9px;"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;"><div style="min-width:180px;flex:1;"><strong>${escaparHTML(u.nome||"Sem nome")}</strong><div class="muted">${escaparHTML(u.papel||"Sem papel")} · ${escaparHTML(u.academia_nome||"Sem academia")}</div><div class="muted">Perfil #${escaparHTML(String(u.id))}</div></div><div style="display:flex;gap:8px;"><button class="secondary-btn" ${bloqueado} onclick="editarUsuarioSuperAdmin(${Number(u.id)})">Editar</button><button class="secondary-btn" style="color:#F3B4B1;" ${bloqueado} onclick="excluirUsuarioSuperAdmin(${Number(u.id)})">Excluir</button></div></div></div>`;
+  }).join("");
+};
+
+async function excluirUsuarioSuperAdmin(id){
+  if(!superAdminSomente()) return;
+  const u=superAdminUsuarios.find(x=>Number(x.id)===Number(id));
+  if(!u || u.papel==="super_admin") return;
+  const aviso = u.papel==="professor"
+    ? "As aulas dele continuam na academia."
+    : "Presenças, favoritos e histórico de graduação dele serão apagados.";
+  const digitado=prompt(
+    'Excluir "'+(u.nome||"Sem nome")+'" ('+u.papel+') para sempre?\n'+aviso+
+    '\nEsta ação não pode ser desfeita.\n\nDigite EXCLUIR para confirmar:'
+  );
+  if(digitado===null) return;
+  if(digitado.trim()!=="EXCLUIR"){
+    superAdminMsg("Exclusão cancelada: a confirmação não bateu.","error");
+    return;
+  }
+  try{
+    const {error}=await sb.rpc("admin_excluir_usuario",{p_perfil_id:Number(id)});
+    if(error) throw error;
+    cancelarEdicaoUsuarioSuperAdmin();
+    superAdminMsg("Usuário excluído com sucesso.","ok");
+    await carregarUsuariosSuperAdmin();
+  }catch(e){
+    console.error(e);
+    superAdminMsg("Não foi possível excluir: "+(e?.message||String(e)),"error");
+  }
+}
+  
+/* =========================================================
    MARCA NA TELA DE LOGIN (por link da academia)
 ========================================================= */
 function idAcademiaDoLink(){
