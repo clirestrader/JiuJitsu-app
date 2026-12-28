@@ -218,6 +218,13 @@ h1,h2,h3{
 .app-header h2{
   font-size:19px;
 }
+#home .app-header .btn-link{
+  flex:none;
+  padding:9px 13px;
+  border:1px solid var(--border);
+  border-radius:10px;
+  font-weight:600;
+}
 
 .content{
   flex:1;
@@ -1052,6 +1059,7 @@ h1,h2,h3{
       <div class="greet">Olá,</div>
       <h2 id="homeName">...</h2>
     </div>
+    <button class="btn-link" type="button" onclick="handleLogout()" aria-label="Sair da conta">Sair ↗</button>
   </div> <div class="content"><p style="color:var(--muted);font-size:13px;margin:-8px 0 18px;">
   Continue evoluindo no seu Jiu-Jitsu.
 </p>
@@ -1353,9 +1361,6 @@ h1,h2,h3{
         <div class="profile-note">Os dados complementares deste perfil ficam vinculados à sua conta. Eles não alteram a estrutura do banco de dados existente.</div>
       </div>
 
-      <div class="section-title">Conta</div>
-
-      <button class="menu-item danger" onclick="handleLogout()">Sair <span>›</span></button>
     </div>
 
     <div class="profile-edit" id="profileEdit">
@@ -1369,7 +1374,15 @@ h1,h2,h3{
           <div class="profile-form-field"><label>Categoria</label><input id="editCategoria" type="text" maxlength="50" placeholder="Ex.: Médio"></div>
           <div class="profile-form-field"><label>Estilo de luta</label><input id="editEstilo" type="text" maxlength="60" placeholder="Ex.: Gi / No-Gi"></div>
           <div class="profile-form-field full"><label>Professor</label><input id="editProfessor" type="text" maxlength="100"></div>
-          <div class="profile-form-field full"><label>Foto (URL)</label><input id="editFoto" type="url" placeholder="https://..."></div>
+          <div class="profile-form-field full">
+            <label for="editFotoArquivo">Foto de perfil</label>
+            <input id="editFotoArquivo" type="file" accept="image/jpeg,image/png,image/webp" onchange="previsualizarFotoPerfil(this)" style="display:none">
+            <button class="cancel" type="button" onclick="document.getElementById('editFotoArquivo').click()">Escolher arquivo</button>
+            <div id="fotoPerfilPreview" style="margin-top:10px;display:flex;align-items:center;gap:12px;">
+              <span style="font-size:12px;color:var(--muted)">Nenhuma foto selecionada.</span>
+            </div>
+            <small style="display:block;color:var(--muted);margin-top:7px;">JPG, PNG ou WEBP. Tamanho máximo: 5 MB.</small>
+          </div>
           <div class="profile-form-field full"><label>Biografia</label><textarea id="editBio" maxlength="500" placeholder="Conte um pouco sobre sua jornada no Jiu-Jitsu..."></textarea></div>
         </div>
         <div class="profile-actions">
@@ -2096,6 +2109,46 @@ function setText(id,value,fallback="Não informado"){
   if(el) el.textContent = value || fallback;
 }
 
+let fotoPerfilArquivoSelecionado=null;
+let fotoPerfilPreviewUrl=null;
+
+function atualizarPreviewFotoPerfil(url){
+  const preview=document.getElementById("fotoPerfilPreview");
+  if(!preview)return;
+  if(url){
+    preview.innerHTML=`<img src="${escaparHTML(url)}" alt="Pré-visualização da foto" style="width:76px;height:76px;border-radius:50%;object-fit:cover;border:2px solid var(--blue)"><span style="font-size:12px;color:var(--muted)">Pré-visualização da foto</span>`;
+  }else{
+    preview.innerHTML='<span style="font-size:12px;color:var(--muted)">Nenhuma foto selecionada.</span>';
+  }
+}
+
+function previsualizarFotoPerfil(input){
+  const arquivo=input.files?.[0];
+  fotoPerfilArquivoSelecionado=null;
+  if(fotoPerfilPreviewUrl){URL.revokeObjectURL(fotoPerfilPreviewUrl);fotoPerfilPreviewUrl=null;}
+  if(!arquivo){atualizarPreviewFotoPerfil(perfilExtras().foto||"");return;}
+  if(!["image/jpeg","image/png","image/webp"].includes(arquivo.type)){
+    alert("Escolha uma imagem JPG, PNG ou WEBP.");input.value="";atualizarPreviewFotoPerfil(perfilExtras().foto||"");return;
+  }
+  if(arquivo.size>5*1024*1024){
+    alert("A imagem deve ter no máximo 5 MB.");input.value="";atualizarPreviewFotoPerfil(perfilExtras().foto||"");return;
+  }
+  fotoPerfilArquivoSelecionado=arquivo;
+  fotoPerfilPreviewUrl=URL.createObjectURL(arquivo);
+  atualizarPreviewFotoPerfil(fotoPerfilPreviewUrl);
+}
+
+async function enviarFotoPerfil(arquivo){
+  if(!currentUser?.id)throw new Error("Não foi possível identificar sua conta.");
+  const extensao=arquivo.type==="image/png"?"png":arquivo.type==="image/webp"?"webp":"jpg";
+  const caminho=`${currentUser.id}/${crypto.randomUUID()}.${extensao}`;
+  const {error}=await sb.storage.from("fotos-perfil").upload(caminho,arquivo,{
+    contentType:arquivo.type,cacheControl:"3600",upsert:false
+  });
+  if(error)throw error;
+  return sb.storage.from("fotos-perfil").getPublicUrl(caminho).data.publicUrl;
+}
+
 function abrirEdicaoPerfil(){
   const e=perfilExtras();
   document.getElementById("editNome").value=currentPerfil?.nome || "";
@@ -2105,8 +2158,12 @@ function abrirEdicaoPerfil(){
   document.getElementById("editCategoria").value=e.categoria || "";
   document.getElementById("editEstilo").value=e.estilo || "";
   document.getElementById("editProfessor").value=e.professor || "";
-  document.getElementById("editFoto").value=e.foto || "";
   document.getElementById("editBio").value=e.bio || "";
+  fotoPerfilArquivoSelecionado=null;
+  const inputFoto=document.getElementById("editFotoArquivo");
+  if(inputFoto)inputFoto.value="";
+  if(fotoPerfilPreviewUrl){URL.revokeObjectURL(fotoPerfilPreviewUrl);fotoPerfilPreviewUrl=null;}
+  atualizarPreviewFotoPerfil(e.foto||"");
   document.getElementById("profileView").classList.add("hidden");
   document.getElementById("profileEdit").classList.add("active");
   document.getElementById("btnEditarPerfil").style.display="none";
@@ -2116,6 +2173,10 @@ function fecharEdicaoPerfil(){
   document.getElementById("profileEdit").classList.remove("active");
   document.getElementById("profileView").classList.remove("hidden");
   document.getElementById("btnEditarPerfil").style.display="inline-block";
+  fotoPerfilArquivoSelecionado=null;
+  const inputFoto=document.getElementById("editFotoArquivo");
+  if(inputFoto)inputFoto.value="";
+  if(fotoPerfilPreviewUrl){URL.revokeObjectURL(fotoPerfilPreviewUrl);fotoPerfilPreviewUrl=null;}
 }
 
 async function salvarPerfilCompleto(){
@@ -2131,12 +2192,16 @@ async function salvarPerfilCompleto(){
     categoria:document.getElementById("editCategoria").value.trim(),
     estilo:document.getElementById("editEstilo").value.trim(),
     professor:document.getElementById("editProfessor").value.trim(),
-    foto:document.getElementById("editFoto").value.trim(),
+    foto:perfilExtras().foto||"",
     bio:document.getElementById("editBio").value.trim()
   };
   const nome=document.getElementById("editNome").value.trim() || currentPerfil.nome;
 
   try{
+    if(fotoPerfilArquivoSelecionado){
+      btn.textContent="Enviando foto...";
+      extra.foto=await enviarFotoPerfil(fotoPerfilArquivoSelecionado);
+    }
     const {data,error}=await sb.auth.updateUser({
       data:{profile_extra:extra}
     });
@@ -2152,6 +2217,8 @@ async function salvarPerfilCompleto(){
     }
 
     currentPerfil.avatar_letra=nome.charAt(0).toUpperCase();
+    fotoPerfilArquivoSelecionado=null;
+    if(fotoPerfilPreviewUrl){URL.revokeObjectURL(fotoPerfilPreviewUrl);fotoPerfilPreviewUrl=null;}
     renderPerfil();
     fecharEdicaoPerfil();
     showProfileMsg("Perfil atualizado com sucesso.","ok");
