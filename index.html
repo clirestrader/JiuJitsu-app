@@ -2090,30 +2090,32 @@ async function loadUserAndGo(){
     return;
   }
 
-  // O link individual é uma fronteira de acesso: usuários comuns só podem
-  // entrar quando o ID da academia do perfil corresponde à academia do link.
-  // O Super Admin é a única exceção, pois administra toda a plataforma.
+  // O link individual é obrigatório para todos os usuários vinculados a uma
+  // academia. O Super Admin é a única exceção e pode entrar pelo domínio raiz.
   const academiaInformadaNoLink = new URLSearchParams(window.location.search).get("academia");
-  if (perfil.papel !== "super_admin" && academiaInformadaNoLink) {
+  if (perfil.papel !== "super_admin") {
     let academiaDoLink = null;
-    try {
-      academiaDoLink = await resolverAcademiaDoLink();
-    } catch (e) {
-      console.error("Falha ao validar academia do link:", e);
+
+    if (academiaInformadaNoLink) {
+      try {
+        academiaDoLink = await resolverAcademiaDoLink();
+      } catch (e) {
+        console.error("Falha ao validar academia do link:", e);
+      }
     }
 
-    if (!academiaDoLink) {
+    if (!academiaInformadaNoLink || !academiaDoLink) {
       await sb.auth.signOut();
       currentUser = null;
       currentPerfil = null;
       currentAcademiaNome = "";
       currentAcademiaWhatsapp = "";
       go("login");
-      showMsg("Link de academia inválido ou indisponível. Solicite o link correto à sua academia.", "error");
+      showMsg("Para entrar, utilize o link exclusivo da sua academia. Se não tiver o link, solicite ao professor.", "error");
       return;
     }
 
-    if (Number(perfil.academia_id) !== Number(academiaDoLink.id)) {
+    if (!perfil.academia_id || Number(perfil.academia_id) !== Number(academiaDoLink.id)) {
       await sb.auth.signOut();
       currentUser = null;
       currentPerfil = null;
@@ -4656,13 +4658,8 @@ async function resolverAcademiaDoLink(){
   const parametro=new URLSearchParams(window.location.search).get("academia");
   let identificador=parametro;
 
-  // Mantém compatibilidade com links antigos que usavam o ID numérico.
-  if(!identificador){
-    try{
-      const salvo=localStorage.getItem("ultimaAcademiaId");
-      if(salvo && /^\d{1,10}$/.test(salvo)) identificador=salvo;
-    }catch(e){}
-  }
+  // Não usa academia armazenada no navegador como substituto do link:
+  // isso poderia exibir a marca de outra unidade no domínio raiz.
   if(!identificador) return null;
   if(academiaResolvidaDoLink && String(academiaResolvidaDoLink.identificador)===String(identificador)){
     return academiaResolvidaDoLink.academia;
@@ -4727,9 +4724,14 @@ async function carregarMarcaLogin(){
 
 async function restringirAcademiaDoLink(){
   const link=new URLSearchParams(window.location.search).get("academia");
-  if(!link) return;
   const sel=document.getElementById("academiaSelect");
   if(!sel) return;
+  if(!link){
+    sel.innerHTML="<option value=''>Acesse pelo link da sua academia</option>";
+    sel.disabled=true;
+    showMsg("Para criar uma conta, abra primeiro o link exclusivo da sua academia.","error");
+    return;
+  }
   const academia=await resolverAcademiaDoLink();
   if(!academia){
     sel.innerHTML="<option value=''>Link de academia inválido</option>";
