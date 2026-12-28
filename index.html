@@ -1407,6 +1407,7 @@ h1,h2,h3{
       <div class="profile-field"><label>Academia</label><div class="value" id="pendenteAcademia">—</div></div>
     </div>
     <button class="btn-primary" onclick="loadUserAndGo()">Já fui aprovado? Atualizar</button>
+    <button id="btnWhatsAppProfessor" class="btn-primary" type="button" onclick="abrirWhatsAppProfessor()" style="display:none;margin-top:10px;background:#16A34A;">Falar com o professor pelo WhatsApp</button>
     <div class="login-toggle"><button class="btn-link" onclick="handleLogout()">Sair</button></div>
   </div>
 </div>
@@ -1478,6 +1479,9 @@ h1,h2,h3{
         <input id="marcaNome" type="text" maxlength="80" style="margin-bottom:8px;">
         <label>Endereço</label>
         <input id="marcaEndereco" type="text" maxlength="200" style="margin-bottom:8px;">
+        <label>WhatsApp para contato dos alunos</label>
+        <input id="marcaWhatsapp" type="tel" inputmode="tel" maxlength="20" placeholder="Ex.: (92) 99999-9999" style="margin-bottom:8px;">
+        <div class="prof-note" style="margin-bottom:10px;">Informe o número com DDD. Os alunos com matrícula inativa poderão falar diretamente com este contato.</div>
         <label>Cor principal do app</label>
         <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
           <input id="marcaCor" type="color" value="#2e6fe0" oninput="sincronizarCorMarca('cor')" style="width:56px;height:40px;padding:2px;">
@@ -1621,6 +1625,7 @@ let isSignup = false;
 let currentUser = null;
 let currentPerfil = null;
 let currentAcademiaNome = "";
+let currentAcademiaWhatsapp = "";
 
 let ultimaFrequenciaMes = 0;
 let frequenciaMesPassado = 0;
@@ -1956,6 +1961,7 @@ async function handleLogout(){
   currentUser = null;
   currentPerfil = null;
   currentAcademiaNome = "";
+  currentAcademiaWhatsapp = "";
   registrosFrequencia = [];
   historicoGraduacoes = [];
 
@@ -2024,13 +2030,14 @@ async function loadUserAndGo(){
   } =
     await sb
       .from("academias")
-      .select("nome")
+      .select("nome,whatsapp")
       .eq("id",perfil.academia_id)
       .single();
 
   currentAcademiaNome =
     academia ? academia.nome : "";
-    await carregarTemaAcademia();
+  currentAcademiaWhatsapp = academia ? (academia.whatsapp || "") : "";
+  await carregarTemaAcademia();
 
   // ISOLAMENTO DE AMBIENTE:
   if(currentPerfil.papel === "professor") {
@@ -4180,7 +4187,24 @@ mostrarPendente = function(){
     document.getElementById("pendenteTexto").textContent="Sua matrícula nesta academia está inativa, por isso você está sem acesso às aulas e à frequência. Fale com o seu professor para reativar.";
   }
   if(botao) botao.textContent = inativo ? "Já fui reativado? Atualizar" : "Já fui aprovado? Atualizar";
+  const botaoWhats=document.getElementById("btnWhatsAppProfessor");
+  if(botaoWhats) botaoWhats.style.display = inativo && normalizarWhatsApp(currentAcademiaWhatsapp) ? "block" : "none";
 };
+
+function normalizarWhatsApp(valor){
+  let numero=String(valor||"").replace(/\D/g,"");
+  if(numero.length===10 || numero.length===11) numero="55"+numero;
+  if(numero.length<12 || numero.length>13) return "";
+  return numero;
+}
+
+function abrirWhatsAppProfessor(){
+  const numero=normalizarWhatsApp(currentAcademiaWhatsapp);
+  if(!numero){ alert("O WhatsApp da academia ainda não foi cadastrado."); return; }
+  const mensagem="Olá, professor! Minha matrícula no aplicativo está inativa. Gostaria de verificar como posso reativá-la.";
+  const url="https://wa.me/"+numero+"?text="+encodeURIComponent(mensagem);
+  window.open(url,"_blank","noopener,noreferrer");
+}
 /* =========================================================
    SUPER ADMIN — EXCLUIR USUÁRIO
 ========================================================= */
@@ -4397,13 +4421,14 @@ function restaurarCorPadraoMarca(){
 async function carregarMarca(){
   if(!professorSomente()) return;
   document.getElementById("marcaMsg").innerHTML="";
-  const {data,error}=await sb.from("academias").select("nome,endereco,cor_primaria,logo_url").eq("id",currentPerfil.academia_id).single();
+  const {data,error}=await sb.from("academias").select("nome,endereco,whatsapp,cor_primaria,logo_url").eq("id",currentPerfil.academia_id).single();
   if(error || !data){ marcaMsg("Não foi possível carregar os dados da academia.","error"); return; }
   marcaLogoUrlAtual=data.logo_url||null;
   marcaLogoRemover=false;
   const cor=corValida(data.cor_primaria) ? data.cor_primaria : "#2E6FE0";
   document.getElementById("marcaNome").value=data.nome||"";
   document.getElementById("marcaEndereco").value=data.endereco||"";
+  document.getElementById("marcaWhatsapp").value=data.whatsapp||"";
   document.getElementById("marcaCor").value=cor.toLowerCase();
   document.getElementById("marcaCorTexto").value=cor.toUpperCase();
   document.getElementById("marcaLogoArquivo").value="";
@@ -4425,10 +4450,13 @@ async function salvarMarca(){
   if(!professorSomente()) return;
   const nome=document.getElementById("marcaNome").value.trim();
   const endereco=document.getElementById("marcaEndereco").value.trim();
+  const whatsapp=document.getElementById("marcaWhatsapp").value.trim();
+  const whatsappDigitos=whatsapp.replace(/\D/g,"");
   const cor=document.getElementById("marcaCorTexto").value.trim();
   const arquivo=document.getElementById("marcaLogoArquivo").files?.[0];
   if(!nome){ marcaMsg("Informe o nome da academia.","error"); return; }
   if(!corValida(cor)){ marcaMsg("Cor inválida. Use o formato #RRGGBB.","error"); return; }
+  if(whatsapp && whatsappDigitos.length!==10 && whatsappDigitos.length!==11 && whatsappDigitos.length!==12 && whatsappDigitos.length!==13){ marcaMsg("Informe um WhatsApp válido com DDD.","error"); return; }
   if(corMuitoClara(cor) && !confirm("Essa cor é muito clara e o texto branco pode ficar difícil de ler. Salvar mesmo assim?")) return;
   const botao=document.getElementById("btnSalvarMarca");
   botao.disabled=true;
@@ -4443,7 +4471,9 @@ async function salvarMarca(){
     currentAcademiaNome=nome;
     await carregarTemaAcademia();
     await carregarMarca();
-    marcaMsg("Marca da academia atualizada com sucesso.","ok");
+    const {error:whatsappError}=await sb.rpc("professor_atualizar_whatsapp",{p_whatsapp:whatsapp||null});
+    if(whatsappError) throw whatsappError;
+    marcaMsg("Dados da academia atualizados com sucesso.","ok");
   }catch(e){
     console.error(e);
     marcaMsg("Não foi possível salvar: "+(e.message||String(e)),"error");
