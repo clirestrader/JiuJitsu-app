@@ -4081,13 +4081,35 @@ function totalPorAcademia(id,papel){
   return superAdminUsuarios.filter(u=>String(u.academia_id)===String(id)&&(!papel||u.papel===papel)).length;
 }
 
-// Link oficial de acesso individual de cada academia.
-// O ID numérico é estável e já é reconhecido pelo fluxo de login/cadastro atual.
+// Gera um identificador legível a partir do nome da academia.
+// Ex.: "ALLBJJ PARAÍSO" -> "allbjj-paraiso".
+function gerarSlugAcademia(nome){
+  return String(nome||"")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g,"")
+    .toLowerCase()
+    .trim()
+    .replace(/&/g," e ")
+    .replace(/[^a-z0-9]+/g,"-")
+    .replace(/^-+|-+$/g,"") || "academia";
+}
+
+// Se duas academias tiverem nomes iguais (ou gerarem o mesmo slug),
+// acrescenta o ID apenas nesses casos para manter os links exclusivos.
+function slugUnicoAcademia(academia,lista){
+  const base=gerarSlugAcademia(academia?.nome);
+  const todas=Array.isArray(lista)?lista:[];
+  const duplicadas=todas.filter(a=>gerarSlugAcademia(a?.nome)===base);
+  return duplicadas.length>1 ? `${base}-${Number(academia.id)}` : base;
+}
+
+// Link oficial de acesso individual usando o nome da academia.
 function obterLinkAcessoAcademiaSuperAdmin(id){
-  const academiaId=Number(id);
-  if(!Number.isInteger(academiaId)||academiaId<=0) throw new Error("ID de academia inválido.");
+  const academia=superAdminAcademias.find(a=>Number(a.id)===Number(id));
+  if(!academia) throw new Error("Academia não encontrada para gerar o link.");
+  const slug=slugUnicoAcademia(academia,superAdminAcademias);
   const url=new URL("https://obsidianbjj.top/");
-  url.searchParams.set("academia",String(academiaId));
+  url.searchParams.set("academia",slug);
   return url.toString();
 }
 
@@ -4592,21 +4614,54 @@ async function excluirUsuarioSuperAdmin(id){
 /* =========================================================
    MARCA NA TELA DE LOGIN (por link da academia)
 ========================================================= */
-function idAcademiaDoLink(){
-  const link=new URLSearchParams(window.location.search).get("academia");
-  if(link && /^\d{1,10}$/.test(link)) return link;
+let academiaResolvidaDoLink=null;
+let promessaResolverAcademiaLink=null;
+
+async function resolverAcademiaDoLink(){
+  const parametro=new URLSearchParams(window.location.search).get("academia");
+  let identificador=parametro;
+
+  // Mantém compatibilidade com links antigos que usavam o ID numérico.
+  if(!identificador){
+    try{
+      const salvo=localStorage.getItem("ultimaAcademiaId");
+      if(salvo && /^\d{1,10}$/.test(salvo)) identificador=salvo;
+    }catch(e){}
+  }
+  if(!identificador) return null;
+  if(academiaResolvidaDoLink && String(academiaResolvidaDoLink.identificador)===String(identificador)){
+    return academiaResolvidaDoLink.academia;
+  }
+
   try{
-    const salvo=localStorage.getItem("ultimaAcademiaId");
-    if(salvo && /^\d{1,10}$/.test(salvo)) return salvo;
-  }catch(e){}
-  return null;
+    let academia=null;
+    if(/^\d{1,10}$/.test(String(identificador))){
+      const {data,error}=await sb.from("academias").select("id,nome,cor_primaria,logo_url").eq("id",Number(identificador)).maybeSingle();
+      if(error) throw error;
+      academia=data||null;
+    }else{
+      if(!promessaResolverAcademiaLink){
+        promessaResolverAcademiaLink=(async()=>{
+          const {data,error}=await sb.from("academias").select("id,nome,cor_primaria,logo_url").order("id");
+          if(error) throw error;
+          return data||[];
+        })();
+      }
+      const lista=await promessaResolverAcademiaLink;
+      const encontradas=lista.filter(a=>slugUnicoAcademia(a,lista)===String(identificador).toLowerCase());
+      if(encontradas.length===1) academia=encontradas[0];
+    }
+    academiaResolvidaDoLink={identificador:String(identificador),academia};
+    return academia;
+  }catch(e){
+    console.error("Não foi possível identificar a academia pelo link:",e);
+    return null;
+  }
 }
 
 async function carregarMarcaLogin(){
-  const id=idAcademiaDoLink();
-  if(!id) return;
   try{
-    const {data}=await sb.from("academias").select("id,nome,cor_primaria,logo_url").eq("id",id).maybeSingle();
+    const data=await resolverAcademiaDoLink();
     if(!data) return;
     aplicarTema(data.cor_primaria);
     const titulo=document.querySelector("#login .login-top h1");
@@ -4635,23 +4690,39 @@ async function carregarMarcaLogin(){
   }
 }
 
-function restringirAcademiaDoLink(){
+async function restringirAcademiaDoLink(){
   const link=new URLSearchParams(window.location.search).get("academia");
-  if(!link || !/^\d{1,10}$/.test(link)) return;
+  if(!link) return;
   const sel=document.getElementById("academiaSelect");
   if(!sel) return;
-  const opcao=[...sel.options].find(o=>o.value===link);
-  if(!opcao) return;
+  const academia=await resolverAcademiaDoLink();
+  if(!academia){
+    sel.innerHTML="<option value=''>Link de academia inválido</option>";
+    sel.disabled=true;
+    showMsg("Este link não corresponde a uma academia cadastrada. Solicite o link correto ao professor.","error");
+    return;
+  }
+  const opcao=[...sel.options].find(o=>String(o.value)===String(academia.id));
+  if(!opcao){
+    sel.innerHTML="<option value=''>Academia indisponível para cadastro</option>";
+    sel.disabled=true;
+    showMsg("Não foi possível carregar esta academia para o cadastro. Atualize a página ou solicite suporte.","error");
+    return;
+  }
+  sel.disabled=false;
   sel.innerHTML="";
   sel.appendChild(opcao);
-  sel.value=link;
+  sel.value=String(academia.id);
+  sel.disabled=true;
 }
 
 // Faz o cadastro mostrar só a academia do link, sem mexer na função original.
 const carregarAcademiasOriginal = carregarAcademias;
 carregarAcademias = async function(){
+  const sel=document.getElementById("academiaSelect");
+  if(sel) sel.disabled=false;
   await carregarAcademiasOriginal();
-  restringirAcademiaDoLink();
+  await restringirAcademiaDoLink();
 };
   
 /* =========================================================
