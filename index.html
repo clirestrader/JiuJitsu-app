@@ -4170,9 +4170,12 @@ async function salvarAcademiaSuperAdmin(){
     }
     let logoUrl=superAdminLogoAtual||null;
     if(arquivo)logoUrl=await uploadLogoAcademiaSuperAdmin(arquivo,academiaId);
-    const atualizacao={whatsapp:whatsapp||null,email:email||null};
-    if(logoUrl)atualizacao.logo_url=logoUrl;
-    const {error:metaError}=await sb.from("academias").update(atualizacao).eq("id",academiaId);
+    const {error:metaError}=await sb.rpc("superadmin_atualizar_dados_academia",{
+      p_academia_id:academiaId,
+      p_whatsapp:whatsapp||null,
+      p_email:email||null,
+      p_logo_url:logoUrl
+    });
     if(metaError)throw metaError;
     cancelarEdicaoAcademia();
     superAdminMsg(editando?"Academia atualizada com sucesso.":"Academia cadastrada com sucesso.");
