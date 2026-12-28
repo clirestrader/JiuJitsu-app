@@ -4080,6 +4080,50 @@ function superAdminMsg(msg,tipo="success"){
 function totalPorAcademia(id,papel){
   return superAdminUsuarios.filter(u=>String(u.academia_id)===String(id)&&(!papel||u.papel===papel)).length;
 }
+
+// Link oficial de acesso individual de cada academia.
+// O ID numérico é estável e já é reconhecido pelo fluxo de login/cadastro atual.
+function obterLinkAcessoAcademiaSuperAdmin(id){
+  const academiaId=Number(id);
+  if(!Number.isInteger(academiaId)||academiaId<=0) throw new Error("ID de academia inválido.");
+  const url=new URL("https://obsidianbjj.top/");
+  url.searchParams.set("academia",String(academiaId));
+  return url.toString();
+}
+
+async function copiarLinkAcademiaSuperAdmin(id){
+  if(!superAdminSomente())return;
+  const link=obterLinkAcessoAcademiaSuperAdmin(id);
+  try{
+    if(navigator.clipboard && window.isSecureContext){
+      await navigator.clipboard.writeText(link);
+    }else{
+      const campo=document.createElement("textarea");
+      campo.value=link;
+      campo.setAttribute("readonly","");
+      campo.style.position="fixed";
+      campo.style.opacity="0";
+      document.body.appendChild(campo);
+      campo.select();
+      const copiou=document.execCommand("copy");
+      campo.remove();
+      if(!copiou)throw new Error("O navegador não permitiu copiar automaticamente.");
+    }
+    superAdminMsg("Link de acesso copiado. Agora você pode compartilhar com a academia.");
+  }catch(e){
+    console.error(e);
+    prompt("Copie o link de acesso da academia:",link);
+  }
+}
+
+function compartilharLinkAcademiaWhatsApp(id){
+  if(!superAdminSomente())return;
+  const academia=superAdminAcademias.find(a=>Number(a.id)===Number(id));
+  if(!academia)return;
+  const link=obterLinkAcessoAcademiaSuperAdmin(id);
+  const mensagem=`Acesse o aplicativo da academia ${academia.nome||""} pelo link: ${link}`;
+  window.open("https://wa.me/?text="+encodeURIComponent(mensagem),"_blank","noopener,noreferrer");
+}
 async function carregarAcademiasSuperAdmin(){
   if(!superAdminSomente()) return;
   const el=document.getElementById("superAdminListaAcademias");
@@ -4108,7 +4152,7 @@ function renderizarAcademiasSuperAdmin(){
     return `<div class="sa-academy-card">
       <div class="sa-academy-top"><div style="min-width:0;flex:1;"><div class="sa-academy-name">${escaparHTML(a.nome||"Sem nome")}</div><div class="sa-academy-meta">${escaparHTML(a.cidade||"Cidade não informada")} · ID ${Number(a.id)}${a.email?"<br>"+escaparHTML(a.email):""}${a.whatsapp?"<br>WhatsApp: "+escaparHTML(a.whatsapp):""}</div></div>${a.logo_url?`<img src="${escaparHTML(a.logo_url)}" alt="Logo" style="width:42px;height:42px;object-fit:contain;border-radius:50%;border:1px solid var(--border);">`:""}<span class="sa-status ${ativa?"on":"off"}">${ativa?"● Ativa":"● Suspensa"}</span></div>
       <div class="sa-counts"><div class="sa-count"><strong>${alunos}</strong><span>Alunos</span></div><div class="sa-count"><strong>${professores}</strong><span>Professores</span></div><div class="sa-count"><strong>${admins}</strong><span>Admins</span></div></div>
-      <div class="sa-academy-actions"><button class="sa-btn" onclick="abrirDetalhesAcademiaSuperAdmin(${Number(a.id)})">Detalhes</button><button class="sa-btn" onclick="editarAcademiaSuperAdmin(${Number(a.id)})">Editar</button><button class="sa-btn ${ativa?"danger":"success"}" onclick="alterarStatusAcademiaSuperAdmin(${Number(a.id)},${ativa?"false":"true"})">${ativa?"Suspender":"Reativar"}</button><button class="sa-btn danger" onclick="excluirAcademiaSuperAdmin(${Number(a.id)})">Excluir</button></div>
+      <div class="sa-academy-actions"><button class="sa-btn primary" onclick="copiarLinkAcademiaSuperAdmin(${Number(a.id)})">Copiar link</button><button class="sa-btn" onclick="abrirDetalhesAcademiaSuperAdmin(${Number(a.id)})">Detalhes</button><button class="sa-btn" onclick="editarAcademiaSuperAdmin(${Number(a.id)})">Editar</button><button class="sa-btn ${ativa?"danger":"success"}" onclick="alterarStatusAcademiaSuperAdmin(${Number(a.id)},${ativa?"false":"true"})">${ativa?"Suspender":"Reativar"}</button><button class="sa-btn danger" onclick="excluirAcademiaSuperAdmin(${Number(a.id)})">Excluir</button></div>
     </div>`;
   }).join("");
 }
@@ -4218,6 +4262,7 @@ function abrirDetalhesAcademiaSuperAdmin(id){
   const usuarios=superAdminUsuarios.filter(u=>String(u.academia_id)===String(id));
   const data=a.created_at?new Date(a.created_at).toLocaleDateString("pt-BR"):"Não informado";
   document.getElementById("superAdminModalTitulo").textContent=a.nome||"Academia";
+  const linkAcesso=obterLinkAcessoAcademiaSuperAdmin(a.id);
   document.getElementById("superAdminModalConteudo").innerHTML=`<div class="sa-detail-grid">
     <div class="sa-detail"><label>ID da academia</label><strong>${Number(a.id)}</strong></div>
     <div class="sa-detail"><label>Status</label><strong>${a.ativa===false?"Suspensa":"Ativa"}</strong></div>
@@ -4232,6 +4277,15 @@ function abrirDetalhesAcademiaSuperAdmin(id){
     ${a.logo_url?`<div class="sa-detail" style="grid-column:1/-1"><label>Logo</label><img src="${escaparHTML(a.logo_url)}" alt="Logo da academia" style="width:76px;height:76px;object-fit:contain;border-radius:50%;"></div>`:""}
   </div>
   <div class="sa-help">Total de perfis vinculados: ${usuarios.length}. A suspensão bloqueia o acesso pelo controle da academia, sem remover os dados.</div>
+  <div class="sa-panel" style="margin-top:12px;">
+    <div class="sa-section-head" style="margin-top:0;"><h2>Link individual de acesso</h2><span>Compartilhe com os alunos</span></div>
+    <input class="sa-input" type="text" readonly value="${escaparHTML(linkAcesso)}" onclick="this.select()" aria-label="Link individual de acesso da academia">
+    <div class="sa-actions">
+      <button class="sa-btn primary" onclick="copiarLinkAcademiaSuperAdmin(${Number(a.id)})">Copiar link</button>
+      <button class="sa-btn" onclick="compartilharLinkAcademiaWhatsApp(${Number(a.id)})">Compartilhar pelo WhatsApp</button>
+    </div>
+    <div class="sa-help">Ao acessar esse endereço, a tela de login identifica esta academia e o cadastro de novos alunos fica direcionado para ela.</div>
+  </div>
   <div class="sa-section-head"><h2>Cadastrar professor</h2><span>Convite por e-mail</span></div>
   <div class="sa-panel">
     <input id="saNovoProfessorNome" class="sa-input" type="text" maxlength="120" placeholder="Nome completo do professor" style="margin-bottom:8px;">
