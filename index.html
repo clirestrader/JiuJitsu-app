@@ -2090,6 +2090,41 @@ async function loadUserAndGo(){
     return;
   }
 
+  // O link individual é uma fronteira de acesso: usuários comuns só podem
+  // entrar quando o ID da academia do perfil corresponde à academia do link.
+  // O Super Admin é a única exceção, pois administra toda a plataforma.
+  const academiaInformadaNoLink = new URLSearchParams(window.location.search).get("academia");
+  if (perfil.papel !== "super_admin" && academiaInformadaNoLink) {
+    let academiaDoLink = null;
+    try {
+      academiaDoLink = await resolverAcademiaDoLink();
+    } catch (e) {
+      console.error("Falha ao validar academia do link:", e);
+    }
+
+    if (!academiaDoLink) {
+      await sb.auth.signOut();
+      currentUser = null;
+      currentPerfil = null;
+      currentAcademiaNome = "";
+      currentAcademiaWhatsapp = "";
+      go("login");
+      showMsg("Link de academia inválido ou indisponível. Solicite o link correto à sua academia.", "error");
+      return;
+    }
+
+    if (Number(perfil.academia_id) !== Number(academiaDoLink.id)) {
+      await sb.auth.signOut();
+      currentUser = null;
+      currentPerfil = null;
+      currentAcademiaNome = "";
+      currentAcademiaWhatsapp = "";
+      go("login");
+      showMsg("Acesso bloqueado: esta conta pertence a outra academia. Entre pelo link da sua própria unidade.", "error");
+      return;
+    }
+  }
+
   currentPerfil = perfil;
 
 
