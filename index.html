@@ -1603,6 +1603,15 @@ body:has(#superadmin.active) .device{max-width:1120px;border-left:0;border-right
         <input id="superAdminAcademiaCidade" class="sa-input" type="text" maxlength="80" placeholder="Cidade">
         <input id="superAdminAcademiaCor" class="sa-input" type="text" value="#D97706" maxlength="7" placeholder="#D97706">
       </div>
+      <div class="sa-form-grid" style="margin-top:9px;">
+        <input id="superAdminAcademiaWhatsapp" class="sa-input" type="tel" maxlength="20" placeholder="WhatsApp com DDD">
+        <input id="superAdminAcademiaEmail" class="sa-input" type="email" maxlength="160" placeholder="E-mail da academia">
+      </div>
+      <div style="margin-top:10px;">
+        <label for="superAdminAcademiaLogo" class="sa-help" style="display:block;margin:0 0 6px;">LOGO / FOTO DA ACADEMIA (PNG, JPG ou WEBP · até 2 MB)</label>
+        <input id="superAdminAcademiaLogo" class="sa-input" type="file" accept="image/png,image/jpeg,image/webp" onchange="previewLogoAcademiaSuperAdmin(this)">
+        <div id="superAdminLogoPreview" class="sa-help">Nenhuma imagem selecionada.</div>
+      </div>
       <div class="sa-actions"><button class="sa-btn primary" id="superAdminSalvarBtn" onclick="salvarAcademiaSuperAdmin()">Cadastrar academia</button><button class="sa-btn" id="superAdminCancelarBtn" onclick="cancelarEdicaoAcademia()" style="display:none;">Cancelar edição</button></div>
     </div>
     <div style="margin-bottom:9px;"><input id="superAdminBuscaAcademia" class="sa-input" type="search" placeholder="Buscar academia por nome ou cidade..." oninput="renderizarAcademiasSuperAdmin()"></div>
@@ -1707,6 +1716,7 @@ let alunosPendentesCache = [];
 let professorSecaoAtual = "dashboard";
 let superAdminAcademias = [];
 let superAdminAcademiaEditando = null;
+let superAdminLogoAtual = null;
 let superAdminUsuarios = [];
 let superAdminUsuarioEditando = null;
 
@@ -4075,7 +4085,7 @@ async function carregarAcademiasSuperAdmin(){
   const el=document.getElementById("superAdminListaAcademias");
   if(el) el.innerHTML='<div class="loading">Carregando academias...</div>';
   try{
-    const {data,error}=await sb.from("academias").select("id,nome,cidade,cor_primaria,created_at,ativa").order("id");
+    const {data,error}=await sb.from("academias").select("id,nome,cidade,cor_primaria,created_at,ativa,whatsapp,email,logo_url").order("id");
     if(error) throw error;
     superAdminAcademias=(data||[]).map(a=>({...a,ativa:a.ativa!==false}));
     const totalEl=document.getElementById("superAdminTotalAcademias");if(totalEl)totalEl.textContent=String(superAdminAcademias.length);
@@ -4096,26 +4106,74 @@ function renderizarAcademiasSuperAdmin(){
     const alunos=totalPorAcademia(a.id,"aluno"),professores=totalPorAcademia(a.id,"professor"),admins=totalPorAcademia(a.id,"admin");
     const ativa=a.ativa!==false;
     return `<div class="sa-academy-card">
-      <div class="sa-academy-top"><div style="min-width:0;flex:1;"><div class="sa-academy-name">${escaparHTML(a.nome||"Sem nome")}</div><div class="sa-academy-meta">${escaparHTML(a.cidade||"Cidade não informada")} · ID ${Number(a.id)}</div></div><span class="sa-status ${ativa?"on":"off"}">${ativa?"● Ativa":"● Suspensa"}</span></div>
+      <div class="sa-academy-top"><div style="min-width:0;flex:1;"><div class="sa-academy-name">${escaparHTML(a.nome||"Sem nome")}</div><div class="sa-academy-meta">${escaparHTML(a.cidade||"Cidade não informada")} · ID ${Number(a.id)}${a.email?"<br>"+escaparHTML(a.email):""}${a.whatsapp?"<br>WhatsApp: "+escaparHTML(a.whatsapp):""}</div></div>${a.logo_url?`<img src="${escaparHTML(a.logo_url)}" alt="Logo" style="width:42px;height:42px;object-fit:contain;border-radius:50%;border:1px solid var(--border);">`:""}<span class="sa-status ${ativa?"on":"off"}">${ativa?"● Ativa":"● Suspensa"}</span></div>
       <div class="sa-counts"><div class="sa-count"><strong>${alunos}</strong><span>Alunos</span></div><div class="sa-count"><strong>${professores}</strong><span>Professores</span></div><div class="sa-count"><strong>${admins}</strong><span>Admins</span></div></div>
       <div class="sa-academy-actions"><button class="sa-btn" onclick="abrirDetalhesAcademiaSuperAdmin(${Number(a.id)})">Detalhes</button><button class="sa-btn" onclick="editarAcademiaSuperAdmin(${Number(a.id)})">Editar</button><button class="sa-btn ${ativa?"danger":"success"}" onclick="alterarStatusAcademiaSuperAdmin(${Number(a.id)},${ativa?"false":"true"})">${ativa?"Suspender":"Reativar"}</button><button class="sa-btn danger" onclick="excluirAcademiaSuperAdmin(${Number(a.id)})">Excluir</button></div>
     </div>`;
   }).join("");
+}
+function previewLogoAcademiaSuperAdmin(input){
+  const arquivo=input?.files?.[0];
+  const el=document.getElementById("superAdminLogoPreview");
+  if(!el)return;
+  if(!arquivo){el.textContent=superAdminLogoAtual?"Logo atual mantida.":"Nenhuma imagem selecionada.";return;}
+  if(!["image/png","image/jpeg","image/webp"].includes(arquivo.type)){el.textContent="Formato inválido. Use PNG, JPG ou WEBP.";input.value="";return;}
+  if(arquivo.size>2*1024*1024){el.textContent="A imagem ultrapassa 2 MB.";input.value="";return;}
+  el.innerHTML=`<img src="${URL.createObjectURL(arquivo)}" alt="Prévia da logo" style="width:74px;height:74px;object-fit:contain;border-radius:50%;border:1px solid var(--border);margin-top:5px;">`;
+}
+async function uploadLogoAcademiaSuperAdmin(arquivo,academiaId){
+  const extensoes={"image/png":"png","image/jpeg":"jpg","image/webp":"webp"};
+  const ext=extensoes[arquivo.type];
+  if(!ext)throw new Error("Use uma imagem PNG, JPG ou WebP.");
+  if(arquivo.size>2*1024*1024)throw new Error("A logo deve ter no máximo 2 MB.");
+  const caminho=`${academiaId}/logo-${Date.now()}.${ext}`;
+  const {error}=await sb.storage.from("logos-academias").upload(caminho,arquivo,{contentType:arquivo.type,cacheControl:"3600",upsert:false});
+  if(error)throw error;
+  return sb.storage.from("logos-academias").getPublicUrl(caminho).data.publicUrl;
+}
+async function obterIdAcademiaCriada(data,nome,cidade){
+  const direto=Array.isArray(data)?data[0]:data;
+  const id=typeof direto==="number"?direto:(direto?.id??direto?.academia_id);
+  if(id)return Number(id);
+  let consulta=sb.from("academias").select("id").eq("nome",nome);
+  if(cidade)consulta=consulta.eq("cidade",cidade);
+  const {data:achada,error}=await consulta.order("id",{ascending:false}).limit(1).maybeSingle();
+  if(error)throw error;
+  if(!achada?.id)throw new Error("Academia criada, mas não consegui identificar o ID para salvar os dados adicionais. Atualize a lista e edite a academia.");
+  return Number(achada.id);
 }
 async function salvarAcademiaSuperAdmin(){
   if(!superAdminSomente()) return;
   const nome=document.getElementById("superAdminAcademiaNome").value.trim();
   const cidade=document.getElementById("superAdminAcademiaCidade").value.trim();
   const cor=document.getElementById("superAdminAcademiaCor").value.trim()||"#D97706";
+  const whatsapp=document.getElementById("superAdminAcademiaWhatsapp").value.trim();
+  const whatsappDigitos=whatsapp.replace(/\D/g,"");
+  const email=document.getElementById("superAdminAcademiaEmail").value.trim().toLowerCase();
+  const arquivo=document.getElementById("superAdminAcademiaLogo").files?.[0];
   if(!nome){superAdminMsg("Informe o nome da academia.","error");return;}
   if(!/^#[0-9A-Fa-f]{6}$/.test(cor)){superAdminMsg("Informe uma cor válida no formato #RRGGBB.","error");return;}
+  if(whatsapp && ![10,11,12,13].includes(whatsappDigitos.length)){superAdminMsg("Informe um WhatsApp válido com DDD.","error");return;}
+  if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){superAdminMsg("Informe um e-mail válido.","error");return;}
+  if(arquivo && (!["image/png","image/jpeg","image/webp"].includes(arquivo.type)||arquivo.size>2*1024*1024)){superAdminMsg("A logo deve ser PNG, JPG ou WEBP e ter até 2 MB.","error");return;}
   const editando=superAdminAcademiaEditando!==null;
   const botao=document.getElementById("superAdminSalvarBtn");botao.disabled=true;
   try{
-    const {error}=editando
-      ? await sb.rpc("admin_atualizar_academia",{p_id:superAdminAcademiaEditando,p_nome:nome,p_cidade:cidade||null,p_cor_primaria:cor})
-      : await sb.rpc("admin_criar_academia",{p_nome:nome,p_cidade:cidade||null,p_cor_primaria:cor});
-    if(error)throw error;
+    let academiaId=superAdminAcademiaEditando;
+    if(editando){
+      const {error}=await sb.rpc("admin_atualizar_academia",{p_id:academiaId,p_nome:nome,p_cidade:cidade||null,p_cor_primaria:cor});
+      if(error)throw error;
+    }else{
+      const {data,error}=await sb.rpc("admin_criar_academia",{p_nome:nome,p_cidade:cidade||null,p_cor_primaria:cor});
+      if(error)throw error;
+      academiaId=await obterIdAcademiaCriada(data,nome,cidade);
+    }
+    let logoUrl=superAdminLogoAtual||null;
+    if(arquivo)logoUrl=await uploadLogoAcademiaSuperAdmin(arquivo,academiaId);
+    const atualizacao={whatsapp:whatsapp||null,email:email||null};
+    if(logoUrl)atualizacao.logo_url=logoUrl;
+    const {error:metaError}=await sb.from("academias").update(atualizacao).eq("id",academiaId);
+    if(metaError)throw metaError;
     cancelarEdicaoAcademia();
     superAdminMsg(editando?"Academia atualizada com sucesso.":"Academia cadastrada com sucesso.");
     await carregarAcademiasSuperAdmin();
@@ -4128,6 +4186,11 @@ function editarAcademiaSuperAdmin(id){
   document.getElementById("superAdminAcademiaNome").value=a.nome||"";
   document.getElementById("superAdminAcademiaCidade").value=a.cidade||"";
   document.getElementById("superAdminAcademiaCor").value=a.cor_primaria||"#D97706";
+  document.getElementById("superAdminAcademiaWhatsapp").value=a.whatsapp||"";
+  document.getElementById("superAdminAcademiaEmail").value=a.email||"";
+  document.getElementById("superAdminAcademiaLogo").value="";
+  superAdminLogoAtual=a.logo_url||null;
+  document.getElementById("superAdminLogoPreview").textContent=superAdminLogoAtual?"Logo atual cadastrada. Selecione outra imagem para substituir.":"Nenhuma imagem cadastrada.";
   document.getElementById("superAdminSalvarBtn").textContent="Salvar alterações";
   document.getElementById("superAdminCancelarBtn").style.display="inline-flex";
   document.getElementById("superAdminFormTitulo").textContent="Editar academia · "+(a.nome||("ID "+a.id));
@@ -4138,6 +4201,11 @@ function cancelarEdicaoAcademia(){
   document.getElementById("superAdminAcademiaNome").value="";
   document.getElementById("superAdminAcademiaCidade").value="";
   document.getElementById("superAdminAcademiaCor").value="#D97706";
+  document.getElementById("superAdminAcademiaWhatsapp").value="";
+  document.getElementById("superAdminAcademiaEmail").value="";
+  document.getElementById("superAdminAcademiaLogo").value="";
+  superAdminLogoAtual=null;
+  document.getElementById("superAdminLogoPreview").textContent="Nenhuma imagem selecionada.";
   document.getElementById("superAdminSalvarBtn").textContent="Cadastrar academia";
   document.getElementById("superAdminCancelarBtn").style.display="none";
   document.getElementById("superAdminFormTitulo").textContent="Cadastrar nova academia";
@@ -4156,10 +4224,52 @@ function abrirDetalhesAcademiaSuperAdmin(id){
     <div class="sa-detail"><label>Professores</label><strong>${usuarios.filter(u=>u.papel==="professor").length}</strong></div>
     <div class="sa-detail"><label>Administradores</label><strong>${usuarios.filter(u=>u.papel==="admin").length}</strong></div>
     <div class="sa-detail"><label>Cor principal</label><strong>${escaparHTML(a.cor_primaria||"Padrão")}</strong></div>
-  </div><div class="sa-help">Total de perfis vinculados: ${usuarios.length}. A suspensão bloqueia o acesso pelo controle da academia, sem remover os dados.</div>`;
+    <div class="sa-detail"><label>E-mail</label><strong>${escaparHTML(a.email||"Não informado")}</strong></div>
+    <div class="sa-detail"><label>WhatsApp</label><strong>${escaparHTML(a.whatsapp||"Não informado")}</strong></div>
+    ${a.logo_url?`<div class="sa-detail" style="grid-column:1/-1"><label>Logo</label><img src="${escaparHTML(a.logo_url)}" alt="Logo da academia" style="width:76px;height:76px;object-fit:contain;border-radius:50%;"></div>`:""}
+  </div>
+  <div class="sa-help">Total de perfis vinculados: ${usuarios.length}. A suspensão bloqueia o acesso pelo controle da academia, sem remover os dados.</div>
+  <div class="sa-section-head"><h2>Cadastrar professor</h2><span>Convite por e-mail</span></div>
+  <div class="sa-panel">
+    <input id="saNovoProfessorNome" class="sa-input" type="text" maxlength="120" placeholder="Nome completo do professor" style="margin-bottom:8px;">
+    <input id="saNovoProfessorEmail" class="sa-input" type="email" maxlength="160" placeholder="E-mail para convite" style="margin-bottom:8px;">
+    <input id="saNovoProfessorWhatsapp" class="sa-input" type="tel" maxlength="20" placeholder="WhatsApp com DDD">
+    <div class="sa-help">O professor receberá um convite por e-mail para configurar a própria senha e acessar esta academia.</div>
+    <div id="saNovoProfessorMsg" class="sa-help" aria-live="polite"></div>
+    <div class="sa-actions"><button class="sa-btn primary" id="saNovoProfessorBtn" onclick="cadastrarProfessorSuperAdmin(${Number(a.id)})">Cadastrar e enviar convite</button></div>
+  </div>`;
   document.getElementById("superAdminModalAcademia").classList.add("open");
 }
 function fecharDetalhesAcademiaSuperAdmin(){document.getElementById("superAdminModalAcademia")?.classList.remove("open");}
+async function cadastrarProfessorSuperAdmin(academiaId){
+  if(!superAdminSomente())return;
+  const nome=document.getElementById("saNovoProfessorNome")?.value.trim()||"";
+  const email=document.getElementById("saNovoProfessorEmail")?.value.trim().toLowerCase()||"";
+  const whatsapp=document.getElementById("saNovoProfessorWhatsapp")?.value.trim()||"";
+  const msg=document.getElementById("saNovoProfessorMsg");
+  const botao=document.getElementById("saNovoProfessorBtn");
+  if(!nome||!email){if(msg)msg.textContent="Informe o nome e o e-mail do professor.";return;}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){if(msg)msg.textContent="Informe um e-mail válido.";return;}
+  if(botao)botao.disabled=true;
+  if(msg)msg.textContent="Criando conta e enviando convite...";
+  try{
+    const {data,error}=await sb.functions.invoke("superadmin-criar-professor",{body:{nome,email,whatsapp,academia_id:Number(academiaId)}});
+    if(error)throw error;
+    if(data?.error)throw new Error(data.error);
+    if(!data?.success)throw new Error("O servidor não confirmou o cadastro do professor.");
+    if(msg)msg.textContent="Professor cadastrado. Convite enviado para "+email+".";
+    document.getElementById("saNovoProfessorNome").value="";
+    document.getElementById("saNovoProfessorEmail").value="";
+    document.getElementById("saNovoProfessorWhatsapp").value="";
+    await carregarUsuariosSuperAdmin();
+    abrirDetalhesAcademiaSuperAdmin(academiaId);
+    const msgNovo=document.getElementById("saNovoProfessorMsg");
+    if(msgNovo)msgNovo.textContent="Professor cadastrado. Convite enviado para "+email+".";
+  }catch(e){
+    console.error(e);
+    if(msg)msg.textContent="Não foi possível cadastrar: "+(e?.message||String(e));
+  }finally{if(botao)botao.disabled=false;}
+}
 async function alterarStatusAcademiaSuperAdmin(id,ativa){
   if(!superAdminSomente())return;
   const a=superAdminAcademias.find(x=>Number(x.id)===Number(id));if(!a)return;
