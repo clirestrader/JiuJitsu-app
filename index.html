@@ -1819,7 +1819,7 @@ async function carregarAcademias(){
 
   const {data,error} =
     await sb
-      .from("academias")
+      .from("academias_publicas")
       .select("id,nome,cidade")
       .order("nome");
 
@@ -4668,13 +4668,13 @@ async function resolverAcademiaDoLink(){
   try{
     let academia=null;
     if(/^\d{1,10}$/.test(String(identificador))){
-      const {data,error}=await sb.from("academias").select("id,nome,cor_primaria,logo_url").eq("id",Number(identificador)).maybeSingle();
+      const {data,error}=await sb.from("academias_publicas").select("id,nome,cor_primaria,logo_url").eq("id",Number(identificador)).maybeSingle();
       if(error) throw error;
       academia=data||null;
     }else{
       if(!promessaResolverAcademiaLink){
         promessaResolverAcademiaLink=(async()=>{
-          const {data,error}=await sb.from("academias").select("id,nome,cor_primaria,logo_url").order("id");
+          const {data,error}=await sb.from("academias_publicas").select("id,nome,cor_primaria,logo_url").order("id");
           if(error) throw error;
           return data||[];
         })();
@@ -4820,7 +4820,7 @@ function aplicarLogo(url){
 
 async function carregarTemaAcademia(){
   try{
-    const {data}=await sb.from("academias").select("cor_primaria,logo_url").eq("id",currentPerfil.academia_id).single();
+    const {data}=await sb.from("academias_publicas").select("cor_primaria,logo_url").eq("id",currentPerfil.academia_id).single();
     aplicarTema(data?.cor_primaria);
     aplicarLogo(data?.logo_url||null);
         try{ localStorage.setItem("ultimaAcademiaId",String(currentPerfil.academia_id)); }catch(e){}
