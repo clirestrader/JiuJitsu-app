@@ -1477,6 +1477,7 @@ body:has(#superadmin.active) .device{max-width:1120px;border-left:0;border-right
       <div class="profile-card-title">Controle da academia</div>
       <div style="font-size:12px;color:var(--muted);line-height:1.5;">Gerencie alunos, graduações, presença e aulas em um único ambiente. O professor não entra no ambiente de aluno.</div>
     </div>
+      <div class="profile-card" style="margin-bottom:14px;"><div class="profile-card-title">Link de matrícula</div><div style="font-size:11px;color:var(--muted);line-height:1.5;margin:6px 0;">Compartilhe o link da sua academia. O aluno será vinculado automaticamente e ficará aguardando sua aprovação.</div><button class="btn-checkin" type="button" style="width:100%;" onclick="copiarLinkAcademiaProfessor()">Copiar link de matrícula</button></div>
     <div class="professor-nav">
       <button id="profNavDashboard" class="active" onclick="abrirProfSecao('dashboard')">Dashboard</button>
       <button id="profNavAlunos" onclick="abrirProfSecao('alunos')">Alunos</button>
@@ -1783,31 +1784,17 @@ function escaparHTML(valor){
 ========================================================= */
 
 function toggleMode(){
-
   isSignup = !isSignup;
-
-  document.getElementById("nameField").style.display =
-    isSignup ? "block" : "none";
-
-  document.getElementById("academiaField").style.display =
-    isSignup ? "block" : "none";
-
-  document.getElementById("papelField").style.display =
-    isSignup ? "block" : "none";
-
-  document.getElementById("authBtn").textContent =
-    isSignup ? "Criar conta" : "Entrar";
-
-  document.getElementById("toggleText").textContent =
-    isSignup ? "Já tem conta?" : "Ainda não tem conta?";
-
-  document.getElementById("toggleBtn").textContent =
-    isSignup ? "Entrar" : "Criar conta";
-
+  document.getElementById("nameField").style.display = isSignup ? "block" : "none";
+  // A academia e o papel são definidos pelo link seguro compartilhado pela unidade.
+  document.getElementById("academiaField").style.display = "none";
+  document.getElementById("papelField").style.display = "none";
+  document.getElementById("authBtn").textContent = isSignup ? "Criar conta" : "Entrar";
+  document.getElementById("toggleText").textContent = isSignup ? "Já tem conta?" : "Ainda não tem conta?";
+  document.getElementById("toggleBtn").textContent = isSignup ? "Entrar" : "Criar conta";
   document.getElementById("loginMsg").innerHTML = "";
-
-  if(isSignup){
-    carregarAcademias();
+  if(isSignup && !obterTokenAcessoDoLink()){
+    showMsg("Para criar uma conta, abra o link de matrícula enviado pelo professor da sua academia.","error");
   }
 }
 
@@ -1889,37 +1876,28 @@ async function handleAuth(){
         document.getElementById("nameInput").value.trim() ||
         "Aluno";
 
-      const academiaId =
-        document.getElementById("academiaSelect").value;
-
-      const papel =
-        document.getElementById("papelSelect").value;
-
-      if(!academiaId){
-
-        showMsg(
-          "Selecione uma academia.",
-          "error"
-        );
-
-        btn.disabled = false;
+      const tokenAcesso = obterTokenAcessoDoLink();
+      const academiaNoLink = new URLSearchParams(window.location.search).get("academia");
+      if(!tokenAcesso || !academiaNoLink){
+        showMsg("Link de matrícula inválido. Solicite ao professor o link atualizado da sua academia.","error");
         return;
       }
-
       if(password.length < 8){showMsg("Use uma senha com pelo menos 8 caracteres.","error");return;}
+      const retornoCadastro = new URL(window.location.origin + window.location.pathname);
+      retornoCadastro.searchParams.set("academia",academiaNoLink);
+      retornoCadastro.searchParams.set("acesso",tokenAcesso);
       const {data,error}=await sb.auth.signUp({
         email,password,
         options:{
-          emailRedirectTo:window.location.origin+window.location.pathname,
-          data:{nome,academia_id:Number(academiaId),papel:"aluno"}
+          emailRedirectTo:retornoCadastro.toString(),
+          data:{nome}
         }
       });
       if(error){showMsg(error.message,"error");return;}
       if(data.session && data.user){
-        await garantirPerfilAluno(data.user);
         await loadUserAndGo();
       }else{
-        showMsg("Cadastro solicitado. Confirme o e-mail recebido e depois faça login. Se não receber, verifique o spam.","ok");
+        showMsg("Cadastro solicitado. Confirme o e-mail recebido. O link de confirmação retornará à sua academia para concluir a matrícula. Confira também o spam.","ok");
       }
 
     }else{
@@ -2017,17 +1995,21 @@ async function salvarNovaSenha(){
 }
 
 async function garantirPerfilAluno(user){
-  const meta=user.user_metadata||{};
-  if(meta.papel!=="aluno" || !meta.academia_id)return;
+  if(!user?.id) return;
   const {data:existente,error:consultaErro}=await sb.from("perfis").select("id").eq("user_id",user.id).maybeSingle();
-  if(consultaErro)throw consultaErro;
-  if(existente)return;
-  const {error}=await sb.from("perfis").insert([{
-    user_id:user.id,academia_id:Number(meta.academia_id),
-    nome:String(meta.nome||"Aluno").slice(0,120),papel:"aluno",
-    faixa:"branca",grau:0,avatar_letra:String(meta.nome||"A").charAt(0).toUpperCase()
-  }]);
-  if(error)throw new Error("Conta autenticada, mas o perfil não foi criado: "+error.message);
+  if(consultaErro) throw consultaErro;
+  if(existente) return;
+
+  const tokenAcesso=obterTokenAcessoDoLink();
+  if(!tokenAcesso) return;
+
+  const nome=String(user.user_metadata?.nome || document.getElementById("nameInput")?.value || user.email?.split("@")[0] || "Aluno").trim().slice(0,120);
+  const {error}=await sb.rpc("cadastrar_aluno_por_link",{
+    p_token:tokenAcesso,
+    p_nome:nome,
+    p_whatsapp:null
+  });
+  if(error) throw new Error("Não foi possível concluir sua matrícula: "+error.message);
 }
 
 async function handleLogout(){
@@ -4140,49 +4122,66 @@ function slugUnicoAcademia(academia,lista){
   return duplicadas.length>1 ? `${base}-${Number(academia.id)}` : base;
 }
 
-// Link oficial de acesso individual usando o nome da academia.
-function obterLinkAcessoAcademiaSuperAdmin(id){
-  const academia=superAdminAcademias.find(a=>Number(a.id)===Number(id));
+// Link de matrícula com token individual validado pelo Supabase.
+async function obterLinkAcessoAcademia(id){
+  const academiaId=Number(id);
+  const {data:link,error}=await sb.from("academia_links")
+    .select("token,ativo")
+    .eq("academia_id",academiaId)
+    .maybeSingle();
+  if(error) throw error;
+  if(!link || !link.ativo || !link.token) throw new Error("Esta academia ainda não possui um link de matrícula ativo.");
+
+  let academia=superAdminAcademias.find(a=>Number(a.id)===academiaId);
+  let lista=superAdminAcademias;
+  if(!academia){
+    const {data,error:academiaError}=await sb.from("academias_publicas").select("id,nome").order("id");
+    if(academiaError) throw academiaError;
+    lista=data||[];
+    academia=lista.find(a=>Number(a.id)===academiaId);
+  }
   if(!academia) throw new Error("Academia não encontrada para gerar o link.");
-  const slug=slugUnicoAcademia(academia,superAdminAcademias);
   const url=new URL("https://obsidianbjj.top/");
-  url.searchParams.set("academia",slug);
+  url.searchParams.set("academia",slugUnicoAcademia(academia,lista));
+  url.searchParams.set("acesso",link.token);
   return url.toString();
 }
 
 async function copiarLinkAcademiaSuperAdmin(id){
   if(!superAdminSomente())return;
-  const link=obterLinkAcessoAcademiaSuperAdmin(id);
   try{
+    const link=await obterLinkAcessoAcademia(id);
     if(navigator.clipboard && window.isSecureContext){
       await navigator.clipboard.writeText(link);
     }else{
-      const campo=document.createElement("textarea");
-      campo.value=link;
-      campo.setAttribute("readonly","");
-      campo.style.position="fixed";
-      campo.style.opacity="0";
-      document.body.appendChild(campo);
-      campo.select();
-      const copiou=document.execCommand("copy");
-      campo.remove();
-      if(!copiou)throw new Error("O navegador não permitiu copiar automaticamente.");
+      const campo=document.createElement("textarea");campo.value=link;campo.setAttribute("readonly","");campo.style.position="fixed";campo.style.opacity="0";document.body.appendChild(campo);campo.select();
+      const copiou=document.execCommand("copy");campo.remove();if(!copiou)throw new Error("O navegador não permitiu copiar automaticamente.");
     }
-    superAdminMsg("Link de acesso copiado. Agora você pode compartilhar com a academia.");
-  }catch(e){
-    console.error(e);
-    prompt("Copie o link de acesso da academia:",link);
-  }
+    superAdminMsg("Link de matrícula com acesso individual copiado.");
+  }catch(e){console.error(e);superAdminMsg(e.message||"Não foi possível gerar o link.","error");}
 }
 
-function compartilharLinkAcademiaWhatsApp(id){
+async function compartilharLinkAcademiaWhatsApp(id){
   if(!superAdminSomente())return;
   const academia=superAdminAcademias.find(a=>Number(a.id)===Number(id));
   if(!academia)return;
-  const link=obterLinkAcessoAcademiaSuperAdmin(id);
-  const mensagem=`Acesse o aplicativo da academia ${academia.nome||""} pelo link: ${link}`;
-  window.open("https://wa.me/?text="+encodeURIComponent(mensagem),"_blank","noopener,noreferrer");
+  try{
+    const link=await obterLinkAcessoAcademia(id);
+    const mensagem=`Acesse o aplicativo da academia ${academia.nome||""} pelo link de matrícula: ${link}`;
+    window.open("https://wa.me/?text="+encodeURIComponent(mensagem),"_blank","noopener,noreferrer");
+  }catch(e){superAdminMsg(e.message||"Não foi possível gerar o link.","error");}
 }
+
+async function copiarLinkAcademiaProfessor(){
+  if(!professorSomente())return;
+  try{
+    const link=await obterLinkAcessoAcademia(currentPerfil.academia_id);
+    if(navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(link);
+    else {const campo=document.createElement("textarea");campo.value=link;document.body.appendChild(campo);campo.select();document.execCommand("copy");campo.remove();}
+    alert("Link de matrícula copiado. Compartilhe com seus alunos.");
+  }catch(e){alert(e.message||"Não foi possível gerar o link da academia.");}
+}
+
 async function carregarAcademiasSuperAdmin(){
   if(!superAdminSomente()) return;
   const el=document.getElementById("superAdminListaAcademias");
@@ -4316,12 +4315,13 @@ function cancelarEdicaoAcademia(){
   document.getElementById("superAdminCancelarBtn").style.display="none";
   document.getElementById("superAdminFormTitulo").textContent="Cadastrar nova academia";
 }
-function abrirDetalhesAcademiaSuperAdmin(id){
+async function abrirDetalhesAcademiaSuperAdmin(id){
   const a=superAdminAcademias.find(x=>Number(x.id)===Number(id));if(!a)return;
   const usuarios=superAdminUsuarios.filter(u=>String(u.academia_id)===String(id));
   const data=a.created_at?new Date(a.created_at).toLocaleDateString("pt-BR"):"Não informado";
   document.getElementById("superAdminModalTitulo").textContent=a.nome||"Academia";
-  const linkAcesso=obterLinkAcessoAcademiaSuperAdmin(a.id);
+  let linkAcesso="Gerando link de matrícula...";
+  try{linkAcesso=await obterLinkAcessoAcademia(a.id);}catch(e){linkAcesso="Link indisponível: "+(e.message||"verifique academia_links");}
   document.getElementById("superAdminModalConteudo").innerHTML=`<div class="sa-detail-grid">
     <div class="sa-detail"><label>ID da academia</label><strong>${Number(a.id)}</strong></div>
     <div class="sa-detail"><label>Status</label><strong>${a.ativa===false?"Suspensa":"Ativa"}</strong></div>
@@ -4651,6 +4651,11 @@ async function excluirUsuarioSuperAdmin(id){
 /* =========================================================
    MARCA NA TELA DE LOGIN (por link da academia)
 ========================================================= */
+function obterTokenAcessoDoLink(){
+  const token=new URLSearchParams(window.location.search).get("acesso");
+  return token && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token) ? token : null;
+}
+
 let academiaResolvidaDoLink=null;
 let promessaResolverAcademiaLink=null;
 
@@ -4722,45 +4727,7 @@ async function carregarMarcaLogin(){
   }
 }
 
-async function restringirAcademiaDoLink(){
-  const link=new URLSearchParams(window.location.search).get("academia");
-  const sel=document.getElementById("academiaSelect");
-  if(!sel) return;
-  if(!link){
-    sel.innerHTML="<option value=''>Acesse pelo link da sua academia</option>";
-    sel.disabled=true;
-    showMsg("Para criar uma conta, abra primeiro o link exclusivo da sua academia.","error");
-    return;
-  }
-  const academia=await resolverAcademiaDoLink();
-  if(!academia){
-    sel.innerHTML="<option value=''>Link de academia inválido</option>";
-    sel.disabled=true;
-    showMsg("Este link não corresponde a uma academia cadastrada. Solicite o link correto ao professor.","error");
-    return;
-  }
-  const opcao=[...sel.options].find(o=>String(o.value)===String(academia.id));
-  if(!opcao){
-    sel.innerHTML="<option value=''>Academia indisponível para cadastro</option>";
-    sel.disabled=true;
-    showMsg("Não foi possível carregar esta academia para o cadastro. Atualize a página ou solicite suporte.","error");
-    return;
-  }
-  sel.disabled=false;
-  sel.innerHTML="";
-  sel.appendChild(opcao);
-  sel.value=String(academia.id);
-  sel.disabled=true;
-}
-
-// Faz o cadastro mostrar só a academia do link, sem mexer na função original.
-const carregarAcademiasOriginal = carregarAcademias;
-carregarAcademias = async function(){
-  const sel=document.getElementById("academiaSelect");
-  if(sel) sel.disabled=false;
-  await carregarAcademiasOriginal();
-  await restringirAcademiaDoLink();
-};
+// O cadastro não carrega nem exibe lista de academias: a unidade é validada pelo token no RPC.
   
 /* =========================================================
    MARCA DA ACADEMIA (logo e cor)
